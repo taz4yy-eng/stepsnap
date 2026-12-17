@@ -20,6 +20,5 @@ RUN npm ci --omit=dev && npm cache clean --force
 COPY --from=build /app/dist ./dist
 COPY assets ./assets
 RUN mkdir -p /app/data
-VOLUME ["/app/data"]
 EXPOSE 4000
 CMD ["npm", "start"]
