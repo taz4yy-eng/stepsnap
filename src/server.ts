@@ -1,10 +1,15 @@
 import { mkdirSync } from "node:fs";
+import { AiGuideService } from "./application/ai-guide-service.js";
 import { SopService } from "./application/sop-service.js";
+import { GeminiAiGuideTutor } from "./infrastructure/ai/gemini-ai-guide-tutor.js";
+import { GuidedAiGuideTutor } from "./infrastructure/ai/guided-ai-guide-tutor.js";
 import { DemoAiProvider } from "./infrastructure/ai/demo-ai-provider.js";
 import { GeminiAiProvider } from "./infrastructure/ai/gemini-ai-provider.js";
 import { loadConfig } from "./infrastructure/config.js";
+import { SqliteAiGuideRepository } from "./infrastructure/db/sqlite-ai-guide-repository.js";
 import { SqliteSopRepository } from "./infrastructure/db/sqlite-sop-repository.js";
 import { FfmpegFrameExtractor } from "./infrastructure/media/ffmpeg-frame-extractor.js";
+import { seedAiGuidesIfMissing } from "./infrastructure/seed/ai-guide-seed.js";
 import { seedIfEmpty } from "./infrastructure/seed/seed.js";
 import { createApp } from "./presentation/http/app.js";
 
@@ -16,7 +21,11 @@ seedIfEmpty(repo, config.uploadsDir);
 
 const ai = config.geminiApiKey ? new GeminiAiProvider(config.geminiApiKey, config.geminiModel) : new DemoAiProvider();
 const service = new SopService(repo, ai, new FfmpegFrameExtractor(config.uploadsDir), config.publicBaseUrl);
-const server = createApp(service, config).listen(config.port, () => {
+const guideRepo = new SqliteAiGuideRepository(config.databasePath);
+seedAiGuidesIfMissing(guideRepo);
+const tutor = config.geminiApiKey ? new GeminiAiGuideTutor(config.geminiApiKey, config.geminiModel) : new GuidedAiGuideTutor();
+const guideService = new AiGuideService(guideRepo, tutor, config.publicBaseUrl);
+const server = createApp(service, config, guideService).listen(config.port, () => {
   console.log("StepSnap API listening on port " + config.port + " (AI mode: " + ai.mode + ", public URL: " + config.publicBaseUrl + ")");
 });
 
@@ -24,6 +33,7 @@ function shutdown(signal: string): void {
   console.log("Received " + signal + ", shutting down");
   server.close(() => {
     repo.close();
+    guideRepo.close();
     process.exit(0);
   });
   setTimeout(() => process.exit(1), 10_000).unref();

@@ -1,3 +1,4 @@
+import type { AiGuideView } from "../../domain/ai-guide.js";
 import type { SopSummary } from "../../domain/sop.js";
 import { escapeHtml } from "./viewer.js";
 
@@ -82,6 +83,7 @@ export function renderShell(input: ShellInput): string {
     '<header class="topbar"><div class="wrap topbar-in">' +
     '<a class="brand" href="/' + q + '"><span class="brand-mark" aria-hidden="true">SS</span><span>StepSnap</span></a>' +
     '<nav class="nav" aria-label="' + (bg ? "Основна навигация" : "Main") + '">' +
+    '<a class="hide-sm" href="/' + q + '#learn-ai">' + (bg ? "Научи AI" : "Learn AI") + "</a>" +
     '<a class="hide-sm" href="/' + q + '#demos">' + (bg ? "Демо" : "Live demos") + "</a>" +
     '<a class="hide-sm" href="/' + q + '#pricing">' + (bg ? "Цени" : "Pricing") + "</a>" +
     langSwitch(input.lang, input.path) +
@@ -151,6 +153,21 @@ const LANDING_CSS = [
   ".cta-band{background:var(--ink);color:#fff;border-top:3px solid var(--accent);padding:40px 0}",
   ".cta-band h2{margin-bottom:8px}",
   ".cta-band p{color:#D4D4D8;margin:0 0 20px;max-width:56ch}",
+  ".learn{background:#FBE9E1}",
+  ".guides{list-style:none;margin:28px 0 0;padding:0;display:grid;gap:16px}",
+  ".guide{display:grid;grid-template-columns:64px 1fr;background:var(--surface);border:2px solid var(--ink);border-radius:10px;box-shadow:4px 4px 0 var(--ink);color:var(--ink);text-decoration:none;overflow:hidden;transition:transform 160ms ease-out,box-shadow 160ms ease-out}",
+  ".guide:hover{transform:translate(-1px,-1px);box-shadow:6px 6px 0 var(--ink)}",
+  ".guide-icon{background:var(--accent);color:#fff;display:grid;place-items:center}",
+  ".guide-icon svg{width:32px;height:32px;stroke:#fff;stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round}",
+  ".guide-body{padding:16px 18px}",
+  ".guide-cat{font:700 12px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--accent-press)}",
+  ".guide h3{margin:8px 0 6px;font-size:20px;line-height:1.25}",
+  ".guide p{margin:0 0 10px;color:var(--muted);font-size:16px}",
+  ".guide-meta{font:500 13px/1.4 var(--mono);color:var(--muted)}",
+  ".guide-meta b{color:var(--accent-press)}",
+  ".learn-points{list-style:none;margin:20px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px 20px;font-weight:600}",
+  ".learn-points li::before{content:'✓ ';color:var(--success);font-weight:800}",
+  "@media (min-width:720px){.guides{grid-template-columns:1fr 1fr}}",
   "@media (min-width:720px){.hero{padding-top:72px}.hero-grid{grid-template-columns:1.1fr .9fr;gap:56px}.steps-grid{grid-template-columns:repeat(3,1fr)}.demos{grid-template-columns:1fr 1fr}.plans{grid-template-columns:repeat(3,1fr)}.uses li{grid-template-columns:260px 1fr;gap:24px}}",
 ].join("");
 
@@ -159,6 +176,37 @@ const QR_SVG =
   '<path fill="#18181B" d="M1 1h7v7H1zm2 2v3h3V3zM21 1h7v7h-7zm2 2v3h3V3zM1 21h7v7H1zm2 2v3h3v-3zM10 1h2v2h-2zM14 1h3v1h-3zM18 2h1v3h-1zM11 4h3v2h-3zM15 3h2v3h-2zM10 7h2v2h-2zM13 7h4v1h-4zM1 10h2v2H1zM4 11h3v1H4zM8 10h2v3H8zM11 10h1v1h-1zM13 10h3v2h-3zM17 10h2v1h-2zM20 10h3v2h-3zM24 10h1v3h-1zM26 10h2v1h-2zM2 13h3v1H2zM6 13h1v3H6zM9 14h2v1H9zM12 13h2v2h-2zM15 13h1v3h-1zM17 13h3v1h-3zM21 13h2v2h-2zM24 14h3v1h-3zM1 16h1v2H1zM3 15h2v3H3zM8 16h3v1H8zM12 16h1v2h-1zM14 17h3v1h-3zM18 15h1v3h-1zM20 16h2v1h-2zM23 16h1v2h-1zM25 15h3v2h-3zM10 19h2v2h-2zM13 19h3v1h-3zM17 19h2v2h-2zM20 19h3v1h-3zM24 19h2v3h-2zM27 19h1v1h-1zM10 22h1v3h-1zM12 21h3v2h-3zM16 22h2v1h-2zM19 21h1v3h-1zM21 22h2v2h-2zM26 22h2v1h-2zM11 25h3v2h-3zM15 24h1v3h-1zM17 25h3v1h-3zM21 25h2v2h-2zM24 26h4v1h-4zM10 27h2v1h-2z"/></svg>';
 
 const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+
+const GUIDE_ICONS: Record<AiGuideView["category"], string> = {
+  voice: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
+  photo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
+  writing: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg>',
+  safety: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M12 8v5M12 16v.5"/></svg>',
+  custom: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v12H9l-4 4z"/></svg>',
+};
+
+const LEARN = {
+  en: {
+    eyebrow: "New · Learn AI",
+    h: "Learn AI step by step, even if you have never used it",
+    lead: "Simple lessons for beginners and older adults. Each lesson shows one step at a time in large letters, reads itself aloud, gives the exact phrase to say or type, and lets you try it with a built-in AI practice box.",
+    points: ["Simple mode: one big step per screen", "Listen aloud", "Try it now with AI", "Share by link with family"],
+    open: "Start lesson →",
+    min: "min",
+    steps: "steps",
+    cats: { voice: "Voice", photo: "Photo", writing: "Writing", safety: "Safety", custom: "Lesson" },
+  },
+  bg: {
+    eyebrow: "Ново · Научи AI",
+    h: "Научи се да ползваш AI стъпка по стъпка, дори никога да не си го пробвал",
+    lead: "Лесни уроци за начинаещи и по-възрастни хора. Всеки урок показва по една стъпка с големи букви, чете се на глас, дава точната фраза, която да кажеш или напишеш, и ти позволява да я пробваш с вградена AI тренировка.",
+    points: ["Лесен режим: една голяма стъпка на екран", "Чуй на глас", "Пробвай сега с AI", "Сподели с линк на близък"],
+    open: "Започни урока →",
+    min: "мин",
+    steps: "стъпки",
+    cats: { voice: "Глас", photo: "Снимка", writing: "Писане", safety: "Безопасност", custom: "Урок" },
+  },
+} as const;
 
 const T = {
   en: {
@@ -281,7 +329,7 @@ const T = {
   },
 } as const;
 
-export function renderLanding(sops: SopSummary[], lang: SiteLang, supportEmail: string): string {
+export function renderLanding(sops: SopSummary[], lang: SiteLang, supportEmail: string, guides: AiGuideView[] = []): string {
   const t = T[lang];
   const e = escapeHtml;
   const q = lang === "bg" ? "?lang=bg" : "";
@@ -302,6 +350,24 @@ export function renderLanding(sops: SopSummary[], lang: SiteLang, supportEmail: 
       "</ul>"
     : '<p class="lead" style="margin-top:24px">' + t.demoEmpty + "</p>";
 
+  const learn = LEARN[lang];
+  const learnSection = guides.length
+    ? '<section class="learn" id="learn-ai" aria-labelledby="learn-h"><div class="wrap"><p class="eyebrow">' + learn.eyebrow + '</p><h2 id="learn-h">' + learn.h + '</h2><p class="lead">' + learn.lead + "</p>" +
+      '<ul class="learn-points">' + learn.points.map((p) => "<li>" + p + "</li>").join("") + "</ul>" +
+      '<ul class="guides">' +
+      guides
+        .map(
+          (g) =>
+            '<li><a class="guide" href="/g/' + e(g.shareToken) + '"><span class="guide-icon">' + GUIDE_ICONS[g.category] + '</span><span class="guide-body">' +
+            '<span class="guide-cat">' + learn.cats[g.category] + "</span>" +
+            "<h3>" + e(g.title) + "</h3><p>" + e(g.subtitle) + "</p>" +
+            '<span class="guide-meta">' + g.steps.length + " " + learn.steps + " · " + g.estimatedMinutes + " " + learn.min + " · <b>" + learn.open + "</b></span>" +
+            "</span></a></li>",
+        )
+        .join("") +
+      "</ul></div></section>"
+    : "";
+
   const body =
     '<section class="hero"><div class="wrap hero-grid"><div>' +
     '<p class="eyebrow">' + t.eyebrow + "</p><h1>" + t.h1 + '</h1><p class="lead">' + t.lead + "</p>" +
@@ -313,6 +379,8 @@ export function renderLanding(sops: SopSummary[], lang: SiteLang, supportEmail: 
     '<div class="card-row"><div class="no">03</div><div><h3>' + t.p3t + "</h3></div></div>" +
     '</div><div class="sticker-mini">' + QR_SVG + "<div><b>" + t.sticker + "</b><span>" + t.stickerText + "</span></div></div></div>" +
     "</div></section>" +
+
+    learnSection +
 
     '<section aria-labelledby="how-h"><div class="wrap"><p class="eyebrow">' + t.howEyebrow + '</p><h2 id="how-h">' + t.howH + "</h2>" +
     '<ol class="steps-grid">' +

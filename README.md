@@ -31,6 +31,12 @@ On first start with an empty database, two Bulgarian demo SOPs are seeded (Ба�
 | GET | `/api/v1/sops/:id/pdf?lang=` | print-ready PDF with checklist and QR sticker |
 | GET | `/uploads/:filename` | uploaded media and step images |
 | GET | `/s/:shareToken?lang=` | public Web SOP Viewer |
+| GET | `/api/v1/ai-guides?lang=` | `{ guides: AiGuide[] }` — „Научи AI“ lessons (custom first, then built-in) |
+| GET | `/api/v1/ai-guides/:id` | `{ guide: AiGuide }` |
+| POST | `/api/v1/ai-guides` | create a lesson; without `steps`, 3 beginner-friendly steps are generated → 201 `{ guide }` |
+| DELETE | `/api/v1/ai-guides/:id` | delete a custom lesson (`400` for built-in) → `{ ok: true }` |
+| POST | `/api/v1/ai-guides/practice` | `{ prompt, guideId?, stepNumber?, language? }` → `{ reply, coachingTip, mode }` |
+| GET | `/g/:shareToken` | public „Научи AI“ lesson: simple mode, read aloud, copy phrase, built-in AI practice |
 | GET | `/?lang=bg` | product landing page with live demo SOPs and pricing |
 | GET | `/privacy`, `/terms` | Privacy Policy and Terms of Service (`?lang=bg` for Bulgarian) |
 

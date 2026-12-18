@@ -4,16 +4,26 @@ import cors from "cors";
 import express, { type NextFunction, type Request, type Response } from "express";
 import multer from "multer";
 import { ZodError, type ZodType } from "zod";
+import type { AiGuideService } from "../../application/ai-guide-service.js";
 import type { SopService } from "../../application/sop-service.js";
+import { BuiltInGuideError } from "../../domain/ai-guide.js";
 import { NotFoundError, UpstreamError } from "../../domain/sop.js";
 import type { Config } from "../../infrastructure/config.js";
 import { renderSopPdf } from "../../infrastructure/pdf/sop-pdf.js";
 import { qrPng, qrSvg } from "../../infrastructure/qr/qr.js";
+import { renderAiGuide } from "../web/ai-guide-viewer.js";
 import { renderNotFound, renderViewer } from "../web/viewer.js";
 import { SITE_CSP, renderLanding, siteLang } from "../web/landing.js";
 import { renderPrivacy, renderTerms } from "../web/legal.js";
 import { requireApiKey } from "./api-key.js";
 import { SAFE_UPLOAD_NAME, SERVABLE_UPLOAD_TYPES, UnsupportedMediaError, createUploader, toUploadedMedia } from "./upload.js";
+import {
+  aiGuideIdParamSchema,
+  aiGuideListQuerySchema,
+  createAiGuideSchema,
+  guideShareTokenParamSchema,
+  practiceSchema,
+} from "./ai-guide-validation.js";
 import { generateFieldsSchema, idParamSchema, listQuerySchema, patchSchema, runSchema, shareTokenParamSchema, translateSchema } from "./validation.js";
 
 class HttpError extends Error {
@@ -41,7 +51,7 @@ function asciiFilename(title: string, ext: string): string {
   return (slug || "stepsnap-sop") + "." + ext;
 }
 
-export function createApp(service: SopService, config: Config): express.Express {
+export function createApp(service: SopService, config: Config, guides: AiGuideService): express.Express {
   const app = express();
   const uploader = createUploader(config.uploadsDir, config.maxUploadMb);
   const shareLink = (token: string) => config.publicBaseUrl + "/s/" + token;
@@ -148,6 +158,32 @@ export function createApp(service: SopService, config: Config): express.Express 
     res.send(pdf);
   });
 
+  api.get("/ai-guides", (req, res) => {
+    const { lang } = parse(aiGuideListQuerySchema, req.query);
+    res.json({ guides: guides.list(lang) });
+  });
+
+  api.post("/ai-guides", async (req, res) => {
+    const input = parse(createAiGuideSchema, req.body ?? {});
+    res.status(201).json({ guide: await guides.create(input) });
+  });
+
+  api.post("/ai-guides/practice", async (req, res) => {
+    const input = parse(practiceSchema, req.body ?? {});
+    res.json(await guides.practice(input));
+  });
+
+  api.get("/ai-guides/:id", (req, res) => {
+    const { id } = parse(aiGuideIdParamSchema, req.params);
+    res.json({ guide: guides.get(id) });
+  });
+
+  api.delete("/ai-guides/:id", (req, res) => {
+    const { id } = parse(aiGuideIdParamSchema, req.params);
+    guides.delete(id);
+    res.json({ ok: true });
+  });
+
   app.use("/api/v1", api);
 
   app.get("/uploads/:filename", (req, res, next) => {
@@ -179,10 +215,26 @@ export function createApp(service: SopService, config: Config): express.Express 
     res.send(renderViewer(sop, shareLink(sop.shareToken)));
   });
 
+  app.get("/g/:shareToken", (req, res) => {
+    const parsed = guideShareTokenParamSchema.safeParse(req.params);
+    const guide = parsed.success ? guides.getByShareToken(parsed.data.shareToken) : null;
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.setHeader(
+      "Content-Security-Policy",
+      "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self' 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
+    );
+    res.setHeader("Permissions-Policy", "camera=(), microphone=(self), geolocation=()");
+    if (!guide) {
+      res.status(404).send(renderNotFound());
+      return;
+    }
+    res.send(renderAiGuide(guide));
+  });
+
   app.get("/", (req, res) => {
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     res.setHeader("Content-Security-Policy", SITE_CSP);
-    res.send(renderLanding(service.list({}), siteLang(req.query.lang), config.supportEmail));
+    res.send(renderLanding(service.list({}), siteLang(req.query.lang), config.supportEmail, guides.list("bg")));
   });
 
   app.get("/privacy", (req, res) => {
@@ -204,6 +256,10 @@ export function createApp(service: SopService, config: Config): express.Express 
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof HttpError) {
       res.status(err.status).json({ error: { message: err.message, ...(err.details ? { details: err.details } : {}) } });
+      return;
+    }
+    if (err instanceof BuiltInGuideError) {
+      res.status(400).json({ error: { message: err.message } });
       return;
     }
     if (err instanceof NotFoundError) {
