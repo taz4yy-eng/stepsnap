@@ -1,12 +1,10 @@
-import { NotFoundError } from "./sop.js";
-
 export const AI_GUIDE_CATEGORIES = ["voice", "photo", "writing", "safety", "custom"] as const;
 export type AiGuideCategory = (typeof AI_GUIDE_CATEGORIES)[number];
 
 export const AI_GUIDE_DIFFICULTIES = ["starter", "everyday"] as const;
 export type AiGuideDifficulty = (typeof AI_GUIDE_DIFFICULTIES)[number];
 
-export const AI_GUIDE_TAP_ZONES = ["open-app", "mic", "camera", "input", "upload", "send", "none"] as const;
+export const AI_GUIDE_TAP_ZONES = ["open-app", "mic", "camera", "upload", "input", "send", "none"] as const;
 export type AiGuideTapZone = (typeof AI_GUIDE_TAP_ZONES)[number];
 
 export interface AiGuideStep {
@@ -16,9 +14,9 @@ export interface AiGuideStep {
   sayOrType: string | null;
   tip: string | null;
   buttonHint: string | null;
-  tapZone?: AiGuideTapZone;
-  whereToTap?: string | null;
-  whenToTap?: string | null;
+  tapZone: AiGuideTapZone;
+  whereToTap: string | null;
+  whenToTap: string | null;
 }
 
 export interface AiGuide {
@@ -32,8 +30,8 @@ export interface AiGuide {
   language: string;
   isBuiltIn: boolean;
   createdBy: string;
-  personalNote?: string | null;
-  whatAiCanDo?: string | null;
+  personalNote: string | null;
+  whatAiCanDo: string | null;
   steps: AiGuideStep[];
   createdAt: string;
   updatedAt: string;
@@ -65,10 +63,12 @@ export interface PracticeInput {
   language?: string;
 }
 
+export type TutorMode = "gemini" | "groq" | "guided";
+
 export interface PracticeResult {
   reply: string;
   coachingTip: string;
-  mode: "gemini" | "guided";
+  mode: TutorMode;
 }
 
 export class BuiltInGuideError extends Error {
@@ -78,4 +78,4 @@ export class BuiltInGuideError extends Error {
   }
 }
 
-export { NotFoundError };
+export { NotFoundError } from "./sop.js";

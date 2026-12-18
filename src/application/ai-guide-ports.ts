@@ -1,4 +1,4 @@
-import type { AiGuide, AiGuideCategory, AiGuideStep, PracticeInput, PracticeResult } from "../domain/ai-guide.js";
+import type { AiGuide, AiGuideCategory, AiGuideStep, PracticeInput, PracticeResult, TutorMode } from "../domain/ai-guide.js";
 
 export interface AiGuideRepository {
   list(language?: string): AiGuide[];
@@ -26,7 +26,7 @@ export interface PracticeContext {
 }
 
 export interface AiGuideTutor {
-  readonly mode: "gemini" | "guided";
+  readonly mode: TutorMode;
   buildSteps(draft: GuideStepDraft): Promise<AiGuideStep[]>;
   practice(input: PracticeInput, context: PracticeContext): Promise<PracticeResult>;
 }

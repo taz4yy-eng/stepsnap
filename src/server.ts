@@ -1,10 +1,11 @@
 import { mkdirSync } from "node:fs";
 import { AiGuideService } from "./application/ai-guide-service.js";
 import { SopService } from "./application/sop-service.js";
-import { GeminiAiGuideTutor } from "./infrastructure/ai/gemini-ai-guide-tutor.js";
-import { GuidedAiGuideTutor } from "./infrastructure/ai/guided-ai-guide-tutor.js";
 import { DemoAiProvider } from "./infrastructure/ai/demo-ai-provider.js";
+import { GeminiAiGuideTutor } from "./infrastructure/ai/gemini-ai-guide-tutor.js";
 import { GeminiAiProvider } from "./infrastructure/ai/gemini-ai-provider.js";
+import { GroqAiGuideTutor } from "./infrastructure/ai/groq-ai-guide-tutor.js";
+import { GuidedAiGuideTutor } from "./infrastructure/ai/guided-ai-guide-tutor.js";
 import { loadConfig } from "./infrastructure/config.js";
 import { SqliteAiGuideRepository } from "./infrastructure/db/sqlite-ai-guide-repository.js";
 import { SqliteSopRepository } from "./infrastructure/db/sqlite-sop-repository.js";
@@ -23,10 +24,24 @@ const ai = config.geminiApiKey ? new GeminiAiProvider(config.geminiApiKey, confi
 const service = new SopService(repo, ai, new FfmpegFrameExtractor(config.uploadsDir), config.publicBaseUrl);
 const guideRepo = new SqliteAiGuideRepository(config.databasePath);
 seedAiGuidesIfMissing(guideRepo);
-const tutor = config.geminiApiKey ? new GeminiAiGuideTutor(config.geminiApiKey, config.geminiModel) : new GuidedAiGuideTutor();
+
+const tutor = config.geminiApiKey
+  ? new GeminiAiGuideTutor(config.geminiApiKey, config.geminiModel)
+  : config.groqApiKey
+    ? new GroqAiGuideTutor(config.groqApiKey, config.groqModel)
+    : new GuidedAiGuideTutor();
+
 const guideService = new AiGuideService(guideRepo, tutor, config.publicBaseUrl);
 const server = createApp(service, config, guideService).listen(config.port, () => {
-  console.log("StepSnap API listening on port " + config.port + " (AI mode: " + ai.mode + ", public URL: " + config.publicBaseUrl + ")");
+  console.log(
+    "StepSnap API listening on port " +
+      config.port +
+      " (AI mode: " +
+      (tutor.mode === "guided" ? ai.mode : tutor.mode) +
+      ", public URL: " +
+      config.publicBaseUrl +
+      ")",
+  );
 });
 
 function shutdown(signal: string): void {

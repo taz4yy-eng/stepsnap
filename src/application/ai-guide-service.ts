@@ -10,8 +10,10 @@ import {
   type CreateAiGuideInput,
   type PracticeInput,
   type PracticeResult,
+  type TutorMode,
 } from "../domain/ai-guide.js";
 import { newShareToken } from "../infrastructure/ids.js";
+import { localizeBuiltInGuide } from "../infrastructure/seed/ai-guide-translations.js";
 import type { AiGuideRepository, AiGuideTutor, PracticeContext } from "./ai-guide-ports.js";
 
 function toTapZone(value: unknown): AiGuideTapZone {
@@ -41,19 +43,28 @@ export class AiGuideService {
     private readonly publicBaseUrl: string,
   ) {}
 
-  list(language?: string): AiGuideView[] {
-    return this.repo.list(language?.trim().toLowerCase() || undefined).map((guide) => this.toView(guide));
+  get tutorMode(): TutorMode {
+    return this.tutor.mode;
   }
 
-  get(id: string): AiGuideView {
+  list(language?: string): AiGuideView[] {
+    const normalized = language?.trim().toLowerCase() || undefined;
+    if (!normalized) {
+      return this.repo.list().map((guide) => this.toView(guide));
+    }
+    // Localize built-in guides into requested language; keep custom user guides in their original language.
+    return this.repo.list().map((guide) => this.toView(localizeBuiltInGuide(guide, normalized)));
+  }
+
+  get(id: string, language?: string): AiGuideView {
     const guide = this.repo.findById(id);
     if (!guide) throw new NotFoundError("AI guide not found");
-    return this.toView(guide);
+    return this.toView(localizeBuiltInGuide(guide, language));
   }
 
-  getByShareToken(shareToken: string): AiGuideView | null {
+  getByShareToken(shareToken: string, language?: string): AiGuideView | null {
     const guide = this.repo.findByShareToken(shareToken);
-    return guide ? this.toView(guide) : null;
+    return guide ? this.toView(localizeBuiltInGuide(guide, language)) : null;
   }
 
   async create(input: CreateAiGuideInput): Promise<AiGuideView> {
@@ -110,20 +121,18 @@ export class AiGuideService {
       category: guide?.category ?? null,
       stepTitle: step?.title ?? null,
     };
-    return this.tutor.practice({ ...input, language: input.language ?? guide?.language }, context);
+    return this.tutor.practice(input, context);
   }
 
   private resolvePersonalNote(input: CreateAiGuideInput, language: string): string | null {
     const note = input.personalNote?.trim() || "";
     const recipient = input.recipientName?.trim() || "";
-    if (note && recipient) {
-      return note.toLowerCase().startsWith(recipient.toLowerCase()) ? note : recipient + ", " + note;
-    }
+    if (note && recipient) return recipient + ", " + note;
     if (note) return note;
     if (recipient) {
       return language.startsWith("bg")
-        ? recipient + ", не можеш да счупиш нищо — просто следвай стъпките една по една."
-        : recipient + ", you cannot break anything — just follow the steps one by one.";
+        ? recipient + ", следвай стъпките спокойно една по една — не можеш да счупиш нищо."
+        : recipient + ", follow one step at a time — you cannot break anything.";
     }
     return null;
   }
@@ -131,30 +140,26 @@ export class AiGuideService {
   private resolveWhatAiCanDo(input: CreateAiGuideInput, language: string): string | null {
     if (input.whatAiCanDo?.trim()) return input.whatAiCanDo.trim();
     return language.startsWith("bg")
-      ? "AI е като търпелив помощник в телефона ти — обяснява просто и ти помага стъпка по стъпка."
-      : "AI is like a patient helper in your phone — it explains things simply and guides you step by step.";
+      ? "AI ще ти помогне стъпка по стъпка с прости думи, без технически жаргон."
+      : "AI will help you step by step in plain language, without technical jargon.";
   }
 
   private defaultSubtitle(input: CreateAiGuideInput): string {
-    if (input.notes?.trim()) return input.notes.trim().slice(0, 200);
-    return input.language.trim().toLowerCase().startsWith("bg")
-      ? "Кратък урок стъпка по стъпка, с големи бутони и обяснение на глас."
-      : "A short step-by-step lesson with large buttons and spoken instructions.";
-  }
-
-  private toView(guide: AiGuide): AiGuideView {
-    return {
-      ...guide,
-      personalNote: guide.personalNote ?? null,
-      whatAiCanDo: guide.whatAiCanDo ?? null,
-      shareUrl: this.publicBaseUrl.replace(/\/+$/, "") + "/g/" + guide.shareToken,
-    };
+    if (input.notes?.trim()) return input.notes.trim().slice(0, 140);
+    return input.language.toLowerCase().startsWith("bg")
+      ? "Прост урок стъпка по стъпка, подготвен от близък човек."
+      : "A simple step-by-step AI lesson shared by someone close to you.";
   }
 
   private uniqueShareToken(): string {
-    for (;;) {
+    for (let i = 0; i < 10; i += 1) {
       const token = newShareToken();
       if (!this.repo.findByShareToken(token)) return token;
     }
+    return newShareToken();
+  }
+
+  private toView(guide: AiGuide): AiGuideView {
+    return { ...guide, shareUrl: this.publicBaseUrl.replace(/\/+$/, "") + "/g/" + guide.shareToken };
   }
 }

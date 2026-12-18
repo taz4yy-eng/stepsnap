@@ -11,6 +11,8 @@ export interface Config {
   databasePath: string;
   geminiApiKey: string | null;
   geminiModel: string;
+  groqApiKey: string | null;
+  groqModel: string;
   maxUploadMb: number;
   pdfFontPath?: string;
   apiKey: string | null;
@@ -30,6 +32,8 @@ export function loadConfig(): Config {
     databasePath: path.join(dataDir, "stepsnap.db"),
     geminiApiKey: process.env.GEMINI_API_KEY?.trim() || null,
     geminiModel: process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash",
+    groqApiKey: process.env.GROQ_API_KEY?.trim() || null,
+    groqModel: process.env.GROQ_MODEL?.trim() || "llama-3.3-70b-versatile",
     maxUploadMb: Number.isFinite(maxUploadMb) && maxUploadMb > 0 ? maxUploadMb : 200,
     pdfFontPath: process.env.PDF_FONT_PATH?.trim() || undefined,
     apiKey: process.env.API_KEY?.trim() || null,

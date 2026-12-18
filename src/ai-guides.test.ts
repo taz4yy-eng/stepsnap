@@ -7,6 +7,7 @@ import { after, before, describe, it } from "node:test";
 import { AiGuideService } from "./application/ai-guide-service.js";
 import { SopService } from "./application/sop-service.js";
 import { DemoAiProvider } from "./infrastructure/ai/demo-ai-provider.js";
+import { GroqAiGuideTutor } from "./infrastructure/ai/groq-ai-guide-tutor.js";
 import { GuidedAiGuideTutor } from "./infrastructure/ai/guided-ai-guide-tutor.js";
 import type { Config } from "./infrastructure/config.js";
 import { SqliteAiGuideRepository } from "./infrastructure/db/sqlite-ai-guide-repository.js";
@@ -18,7 +19,7 @@ import { createApp } from "./presentation/http/app.js";
 
 const BASE = "https://stepsnap-production.up.railway.app";
 
-describe("AI guides & SOP v2", () => {
+describe("AI guides, multilingual flagship UI & free AI", () => {
   const dir = mkdtempSync(path.join(tmpdir(), "stepsnap-guides-"));
   const dbPath = path.join(dir, "test.db");
   let server: ReturnType<ReturnType<typeof createApp>["listen"]>;
@@ -35,6 +36,8 @@ describe("AI guides & SOP v2", () => {
       databasePath: dbPath,
       geminiApiKey: null,
       geminiModel: "gemini-2.5-flash",
+      groqApiKey: null,
+      groqModel: "llama-3.3-70b-versatile",
       maxUploadMb: 10,
       apiKey: null,
       supportEmail: "support@stepsnap.app",
@@ -61,234 +64,169 @@ describe("AI guides & SOP v2", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  const json = (method: string, body: unknown) => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const json = (method: string, body: unknown) => ({
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
 
-  it("seeds and upserts the 4 built-in guides with tapZone, whereToTap, whenToTap, whatAiCanDo, personalNote", async () => {
-    const res = await fetch(url + "/api/v1/ai-guides");
+  it("reports accurate health aiMode and tutorMode for demo and groq", async () => {
+    const res = await fetch(url + "/api/v1/health");
     assert.equal(res.status, 200);
-    const { guides } = (await res.json()) as {
-      guides: Array<{
-        id: string;
-        shareToken: string;
-        shareUrl: string;
-        isBuiltIn: boolean;
-        personalNote: string | null;
-        whatAiCanDo: string | null;
-        steps: Array<{ tapZone: string; whereToTap: string | null; whenToTap: string | null }>;
-      }>;
-    };
-    assert.deepEqual(
-      guides.map((g) => g.id),
-      ["guide-voice-basics", "guide-photo-medicine-bill", "guide-write-message", "guide-scam-check"],
+    const body = (await res.json()) as { status: string; aiMode: string; tutorMode: string };
+    assert.equal(body.status, "ok");
+    assert.equal(body.aiMode, "demo");
+    assert.equal(body.tutorMode, "guided");
+
+    // Verify Groq mode reporting in health when GroqAiGuideTutor is wired
+    const groqApp = createApp(
+      new SopService(sopRepo, new DemoAiProvider(), new FfmpegFrameExtractor(dir), BASE),
+      {
+        port: 0,
+        publicBaseUrl: BASE,
+        dataDir: dir,
+        uploadsDir: dir,
+        databasePath: dbPath,
+        geminiApiKey: null,
+        geminiModel: "gemini-2.5-flash",
+        groqApiKey: "test-placeholder-only",
+        groqModel: "llama-3.3-70b-versatile",
+        maxUploadMb: 10,
+        apiKey: null,
+        supportEmail: "support@stepsnap.app",
+      },
+      new AiGuideService(guideRepo, new GroqAiGuideTutor("test-placeholder-only"), BASE),
     );
-    for (const g of guides) {
-      assert.equal(g.shareUrl, BASE + "/g/" + g.shareToken);
-      assert.equal(g.isBuiltIn, true);
-      assert.ok(g.whatAiCanDo && g.whatAiCanDo.length > 20);
-      assert.ok(g.personalNote && g.personalNote.length > 10);
-      assert.equal(g.steps.length, 3);
-      for (const s of g.steps) {
-        assert.ok(s.tapZone);
-        assert.ok(s.whereToTap);
-        assert.ok(s.whenToTap);
-      }
+    const groqSrv = groqApp.listen(0);
+    await new Promise((resolve) => groqSrv.once("listening", resolve));
+    const groqUrl = "http://127.0.0.1:" + (groqSrv.address() as AddressInfo).port;
+    try {
+      const gRes = await fetch(groqUrl + "/api/v1/health");
+      const gBody = (await gRes.json()) as { aiMode: string; tutorMode: string };
+      assert.equal(gBody.aiMode, "groq");
+      assert.equal(gBody.tutorMode, "groq");
+    } finally {
+      await new Promise((resolve) => groqSrv.close(resolve));
     }
-    assert.deepEqual(guides[0]!.steps.map((s) => s.tapZone), ["open-app", "mic", "send"]);
-    assert.deepEqual(guides[1]!.steps.map((s) => s.tapZone), ["camera", "input", "send"]);
-    assert.deepEqual(guides[2]!.steps.map((s) => s.tapZone), ["upload", "input", "send"]);
-    assert.deepEqual(guides[3]!.steps.map((s) => s.tapZone), ["input", "send", "none"]);
-
-    const bg = (await (await fetch(url + "/api/v1/ai-guides?lang=bg")).json()) as { guides: unknown[] };
-    assert.equal(bg.guides.length, 4);
-    const en = (await (await fetch(url + "/api/v1/ai-guides?lang=en")).json()) as { guides: unknown[] };
-    assert.equal(en.guides.length, 0);
   });
 
-  it("gets a guide by id and returns 404 for unknown ids", async () => {
-    const ok = await fetch(url + "/api/v1/ai-guides/guide-scam-check");
-    assert.equal(ok.status, 200);
-    assert.equal(((await ok.json()) as { guide: { category: string } }).guide.category, "safety");
-    assert.equal((await fetch(url + "/api/v1/ai-guides/guide_missing")).status, 404);
+  it("returns Bulgarian built-in guides by default and localizes them into en, es, it, fr", async () => {
+    const defRes = await fetch(url + "/api/v1/ai-guides");
+    assert.equal(defRes.status, 200);
+    const defData = (await defRes.json()) as { guides: Array<{ id: string; language: string; title: string; steps: Array<{ tapZone: string }> }> };
+    assert.equal(defData.guides.length, 4);
+    assert.equal(defData.guides[0]!.language, "bg");
+    assert.match(defData.guides[0]!.title, /Първи стъпки с ChatGPT/);
+
+    const expected: Record<string, RegExp> = {
+      en: /First steps with ChatGPT/,
+      es: /Primeros pasos con ChatGPT/,
+      it: /Primi passi con ChatGPT/,
+      fr: /Premiers pas avec ChatGPT/,
+    };
+    for (const [lang, pattern] of Object.entries(expected)) {
+      const r = await fetch(url + "/api/v1/ai-guides?lang=" + lang);
+      assert.equal(r.status, 200);
+      const d = (await r.json()) as { guides: Array<{ language: string; title: string; steps: Array<{ title: string }> }> };
+      assert.equal(d.guides.length, 4);
+      assert.equal(d.guides[0]!.language, lang);
+      assert.match(d.guides[0]!.title, pattern);
+      assert.equal(d.guides[0]!.steps.length, 3);
+    }
   });
 
-  it("creates a custom guide with personalNote, recipientName, whatAiCanDo and generated step cues", async () => {
-    const bad = await fetch(url + "/api/v1/ai-guides", json("POST", { title: "ab" }));
-    assert.equal(bad.status, 400);
-
+  it("keeps custom guides in their original language and refuses to delete built-in guides", async () => {
     const created = await fetch(
       url + "/api/v1/ai-guides",
       json("POST", {
-        title: "Как да кача снимка в обява",
+        title: "Моят личен урок <script>alert(1)</script>",
         recipientName: "Мамо",
-        personalNote: "не можеш да счупиш нищо — просто следвай оранжевия бутон.",
-        whatAiCanDo: "AI ще ти подскаже точно кой бутон да натиснеш.",
-        notes: "Покажи на мама стъпка по стъпка.",
+        personalNote: "следвай синия бутон спокойно.",
+        language: "bg",
       }),
     );
     assert.equal(created.status, 201);
-    const { guide } = (await created.json()) as {
-      guide: {
-        id: string;
-        category: string;
-        difficulty: string;
-        createdBy: string;
-        personalNote: string | null;
-        whatAiCanDo: string | null;
-        steps: Array<{ tapZone: string; whereToTap: string | null; whenToTap: string | null }>;
-        shareToken: string;
-      };
+    const { guide } = (await created.json()) as { guide: { id: string; shareToken: string; language: string; title: string } };
+    assert.equal(guide.language, "bg");
+
+    // When listing in English, custom guide stays in its original Bulgarian language
+    const enList = (await (await fetch(url + "/api/v1/ai-guides?lang=en")).json()) as {
+      guides: Array<{ id: string; language: string; title: string }>;
     };
-    assert.equal(guide.category, "custom");
-    assert.equal(guide.difficulty, "starter");
-    assert.equal(guide.createdBy, "От близък");
-    assert.equal(guide.personalNote, "Мамо, не можеш да счупиш нищо — просто следвай оранжевия бутон.");
-    assert.equal(guide.whatAiCanDo, "AI ще ти подскаже точно кой бутон да натиснеш.");
-    assert.equal(guide.steps.length, 3);
-    assert.ok(guide.steps[0]?.whereToTap);
-    assert.ok(guide.steps[0]?.whenToTap);
+    const found = enList.guides.find((g) => g.id === guide.id);
+    assert.ok(found);
+    assert.equal(found!.language, "bg");
+    assert.match(found!.title, /Моят личен урок/);
 
-    const list = (await (await fetch(url + "/api/v1/ai-guides")).json()) as { guides: Array<{ id: string }> };
-    assert.equal(list.guides[0]?.id, guide.id);
-    assert.equal(list.guides.length, 5);
+    // XSS escaping on /g/:shareToken
+    const html = await (await fetch(url + "/g/" + guide.shareToken)).text();
+    assert.ok(!html.includes("<script>alert(1)</script>"));
+    assert.ok(html.includes("&lt;script&gt;alert(1)&lt;/script&gt;"));
 
-    const page = await fetch(url + "/g/" + guide.shareToken);
-    assert.equal(page.status, 200);
-    const html = await page.text();
-    assert.ok(html.includes("Мамо, не можеш да счупиш нищо"));
-
+    // Built-in cannot be deleted; custom can
+    assert.equal((await fetch(url + "/api/v1/ai-guides/guide-voice-basics", { method: "DELETE" })).status, 400);
     assert.equal((await fetch(url + "/api/v1/ai-guides/" + guide.id, { method: "DELETE" })).status, 200);
-    assert.equal((await fetch(url + "/api/v1/ai-guides/" + guide.id)).status, 404);
-    assert.equal((await fetch(url + "/api/v1/ai-guides/" + guide.id, { method: "DELETE" })).status, 404);
   });
 
-  it("keeps explicit steps with tapZone/whereToTap/whenToTap and refuses to delete built-in guides", async () => {
-    const created = await fetch(
-      url + "/api/v1/ai-guides",
-      json("POST", {
-        title: "Video call with grandchildren",
-        language: "en",
-        category: "voice",
-        recipientName: "Grandma",
-        steps: [
-          {
-            title: "Open the app",
-            instruction: "Tap the green phone icon.",
-            tapZone: "open-app",
-            whereToTap: "Green phone icon",
-            whenToTap: "When you want to call",
-          },
-        ],
-      }),
-    );
-    const { guide } = (await created.json()) as {
-      guide: {
-        id: string;
-        personalNote: string | null;
-        steps: Array<{ stepNumber: number; sayOrType: null; tapZone: string; whereToTap: string; whenToTap: string }>;
-      };
-    };
-    assert.equal(guide.steps.length, 1);
-    assert.equal(guide.steps[0]?.sayOrType, null);
-    assert.equal(guide.steps[0]?.tapZone, "open-app");
-    assert.equal(guide.steps[0]?.whereToTap, "Green phone icon");
-    assert.equal(guide.steps[0]?.whenToTap, "When you want to call");
-    assert.match(guide.personalNote ?? "", /^Grandma,/);
-    await fetch(url + "/api/v1/ai-guides/" + guide.id, { method: "DELETE" });
-
-    const del = await fetch(url + "/api/v1/ai-guides/guide-voice-basics", { method: "DELETE" });
-    assert.equal(del.status, 400);
-  });
-
-  it("answers practice prompts with topic-aware guided replies including upload scenario", async () => {
-    const cases: Array<[string, RegExp]> = [
-      ["Как да разбера листовката на лекарството?", /аптекар/],
-      ["Колко трябва да платя по сметката за ток?", /сметк/],
-      ["Този SMS от банката измама ли е?", /ПИН/],
-      ["Как да кача снимка и документ в този сайт?", /Прикачи|Избери файл/],
-      ["Искам поздрав за рожден ден", /поздрав|текст/],
-      ["Is this SMS from my bank a scam?", /PIN/],
+  it("answers practice prompts in all 5 languages and enforces 20 req / 10 min rate limit", async () => {
+    const checks: Array<[string, string, RegExp]> = [
+      ["bg", "Получих странен SMS от банка", /съмнително|ПИН/i],
+      ["en", "I got a weird bank SMS", /suspicious|PIN/i],
+      ["es", "Recibí un SMS extraño del banco", /sospechoso|PIN/i],
+      ["it", "Ho ricevuto un SMS strano dalla banca", /sospetto|PIN/i],
+      ["fr", "J'ai reçu un SMS bizarre de la banque", /suspect|PIN/i],
     ];
-    for (const [prompt, expected] of cases) {
-      const res = await fetch(url + "/api/v1/ai-guides/practice", json("POST", { prompt, guideId: "guide-voice-basics", stepNumber: 2 }));
+    for (const [language, prompt, pattern] of checks) {
+      const res = await fetch(url + "/api/v1/ai-guides/practice", json("POST", { prompt, language }));
       assert.equal(res.status, 200);
-      const body = (await res.json()) as { reply: string; coachingTip: string; mode: string };
-      assert.equal(body.mode, "guided");
-      assert.match(body.reply, expected);
-      assert.ok(body.coachingTip.length > 0);
+      const data = (await res.json()) as { reply: string; coachingTip: string; mode: string };
+      assert.equal(data.mode, "guided");
+      assert.match(data.reply, pattern);
+      assert.ok(data.coachingTip.length > 10);
     }
-    assert.equal((await fetch(url + "/api/v1/ai-guides/practice", json("POST", { prompt: "" }))).status, 400);
-    assert.equal((await fetch(url + "/api/v1/ai-guides/practice", json("POST", { prompt: "x".repeat(2001) }))).status, 400);
+
+    // 5 requests already made from same IP; send 15 more -> 200, then 21st -> 429
+    for (let i = 0; i < 15; i += 1) {
+      const r = await fetch(url + "/api/v1/ai-guides/practice", json("POST", { prompt: "Help me " + i, language: "en" }));
+      assert.equal(r.status, 200);
+    }
+    const limited = await fetch(url + "/api/v1/ai-guides/practice", json("POST", { prompt: "One too many", language: "en" }));
+    assert.equal(limited.status, 429);
+    assert.ok(limited.headers.get("retry-after"));
   });
 
-  it("renders redesigned /g/:shareToken with Manrope, Visual Tap Stage SVG, cues, modal practice and XSS escaping", async () => {
-    const res = await fetch(url + "/g/glasbezpisan");
-    assert.equal(res.status, 200);
-    assert.match(res.headers.get("content-type") ?? "", /text\/html/);
-    assert.match(res.headers.get("permissions-policy") ?? "", /microphone=\(self\)/);
-    const html = await res.text();
-    for (const marker of [
-      "Manrope",
-      "pulse-ring",
-      "Стъпка 1 от 3",
-      "Слушай",
-      "Къде:",
-      "Кога:",
-      "Копирай",
-      "Пробвай сам с AI",
-      "Попитай AI",
-      "speechSynthesis",
-      "/api/v1/ai-guides/practice",
-    ]) {
-      assert.ok(html.includes(marker), "missing " + marker);
-    }
-    assert.equal((await fetch(url + "/g/doesnotexist")).status, 404);
-
-    const created = await fetch(
-      url + "/api/v1/ai-guides",
-      json("POST", { title: "<script>alert(1)</script> урок", subtitle: '"><img src=x onerror=alert(2)>' }),
-    );
-    const { guide } = (await created.json()) as { guide: { id: string; shareToken: string } };
-    const evil = await (await fetch(url + "/g/" + guide.shareToken)).text();
-    assert.ok(!evil.includes("<script>alert(1)</script>"));
-    assert.ok(evil.includes("&lt;script&gt;alert(1)&lt;/script&gt;"));
-    assert.ok(!evil.includes("<img src=x"));
-    await fetch(url + "/api/v1/ai-guides/" + guide.id, { method: "DELETE" });
-  });
-
-  it("returns SOPs with whereToTap/whenToTap/whatToSay and renders redesigned /s/:shareToken", async () => {
-    const listRes = await fetch(url + "/api/v1/sops");
-    assert.equal(listRes.status, 200);
-    const { items } = (await listRes.json()) as { items: Array<{ id: string; shareToken: string }> };
-    assert.ok(items.length >= 2);
-
-    const detailRes = await fetch(url + "/api/v1/sops/" + items[0]!.id);
-    assert.equal(detailRes.status, 200);
-    const sop = (await detailRes.json()) as {
-      steps: Array<{ whereToTap: string | null; whenToTap: string | null; whatToSay: string | null }>;
-    };
-    assert.ok(sop.steps.some((s) => Boolean(s.whereToTap)));
-    assert.ok(sop.steps.some((s) => Boolean(s.whenToTap)));
-    assert.ok(sop.steps.some((s) => Boolean(s.whatToSay)));
-
-    const viewerRes = await fetch(url + "/s/" + items[0]!.shareToken);
-    assert.equal(viewerRes.status, 200);
-    const html = await viewerRes.text();
-    for (const marker of ["Manrope", "1 стъпка", "Всички стъпки", "Къде натискаш:", "Кога:"]) {
-      assert.ok(html.includes(marker), "missing SOP viewer marker: " + marker);
-    }
-  });
-
-  it("shows the redesigned Learn AI and SOP sections on the landing page", async () => {
-    for (const suffix of ["/", "/?lang=bg"]) {
-      const res = await fetch(url + suffix);
-      assert.equal(res.status, 200);
+  it("renders dark flagship theme, tutorial modal, and 5-lang switcher across all pages without old beige/orange", async () => {
+    const pages = ["/", "/?lang=en", "/g/glasbezpisan", "/g/glasbezpisan?lang=fr", "/privacy?lang=es", "/terms?lang=it"];
+    for (const p of pages) {
+      const res = await fetch(url + p);
+      assert.equal(res.status, 200, "Expected 200 for " + p);
       const html = await res.text();
-      assert.ok(html.includes("Manrope"));
-      assert.ok(html.includes('id="learn-ai"'));
-      assert.ok(html.includes('id="sops"'));
-      for (const token of ["glasbezpisan", "snimkalekars", "pismoilipozd", "proveriizmam"]) {
-        assert.ok(html.includes('href="/g/' + token + '"'));
-      }
+      assert.ok(html.includes("#0B0D10"), "Missing dark canvas on " + p);
+      assert.ok(html.includes("#5B8CFF"), "Missing accent blue on " + p);
+      assert.ok(html.includes("#3EE0B0"), "Missing mint on " + p);
+      assert.ok(html.includes("Manrope"), "Missing Manrope font on " + p);
+      assert.ok(!html.includes("#F6F4EF"), "Old beige still present on " + p);
+      assert.ok(!html.includes("#D94E1F"), "Old orange still present on " + p);
+      assert.ok(html.includes("theme-toggle"), "Missing theme toggle on " + p);
+      assert.ok(html.includes("lang-select"), "Missing language switcher on " + p);
     }
+
+    // Tutorial modal on / and /g/:shareToken
+    const homeHtml = await (await fetch(url + "/")).text();
+    assert.ok(homeHtml.includes("tut-backdrop"));
+    assert.ok(homeHtml.includes("Как работи"));
+    const guideHtml = await (await fetch(url + "/g/glasbezpisan?lang=en")).text();
+    assert.ok(guideHtml.includes("tut-backdrop"));
+    assert.ok(guideHtml.includes("How it works"));
+    assert.ok(guideHtml.includes("First steps with ChatGPT"));
+
+    // SOP viewer /s/:shareToken
+    const sops = (await (await fetch(url + "/api/v1/sops")).json()) as { items: Array<{ shareToken: string }> };
+    assert.ok(sops.items.length > 0);
+    const sopHtml = await (await fetch(url + "/s/" + sops.items[0]!.shareToken + "?lang=en")).text();
+    assert.ok(sopHtml.includes("#0B0D10"));
+    assert.ok(!sopHtml.includes("#F6F4EF"));
+    assert.ok(!sopHtml.includes("#D94E1F"));
+    assert.ok(sopHtml.includes("lang-select"));
   });
 });

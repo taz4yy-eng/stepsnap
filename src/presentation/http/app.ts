@@ -12,11 +12,10 @@ import type { Config } from "../../infrastructure/config.js";
 import { renderSopPdf } from "../../infrastructure/pdf/sop-pdf.js";
 import { qrPng, qrSvg } from "../../infrastructure/qr/qr.js";
 import { renderAiGuide } from "../web/ai-guide-viewer.js";
-import { renderNotFound, renderViewer } from "../web/viewer.js";
+import { resolveUiLang } from "../web/i18n.js";
 import { SITE_CSP, renderLanding, siteLang } from "../web/landing.js";
 import { renderPrivacy, renderTerms } from "../web/legal.js";
-import { requireApiKey } from "./api-key.js";
-import { SAFE_UPLOAD_NAME, SERVABLE_UPLOAD_TYPES, UnsupportedMediaError, createUploader, toUploadedMedia } from "./upload.js";
+import { renderNotFound, renderViewer } from "../web/viewer.js";
 import {
   aiGuideIdParamSchema,
   aiGuideListQuerySchema,
@@ -24,6 +23,9 @@ import {
   guideShareTokenParamSchema,
   practiceSchema,
 } from "./ai-guide-validation.js";
+import { requireApiKey } from "./api-key.js";
+import { createRateLimiter } from "./rate-limit.js";
+import { SAFE_UPLOAD_NAME, SERVABLE_UPLOAD_TYPES, UnsupportedMediaError, createUploader, toUploadedMedia } from "./upload.js";
 import { generateFieldsSchema, idParamSchema, listQuerySchema, patchSchema, runSchema, shareTokenParamSchema, translateSchema } from "./validation.js";
 
 class HttpError extends Error {
@@ -54,6 +56,7 @@ function asciiFilename(title: string, ext: string): string {
 export function createApp(service: SopService, config: Config, guides: AiGuideService): express.Express {
   const app = express();
   const uploader = createUploader(config.uploadsDir, config.maxUploadMb);
+  const practiceLimiter = createRateLimiter({ windowMs: 10 * 60_000, maxRequests: 20 });
   const shareLink = (token: string) => config.publicBaseUrl + "/s/" + token;
 
   app.disable("x-powered-by");
@@ -73,7 +76,12 @@ export function createApp(service: SopService, config: Config, guides: AiGuideSe
   api.use(requireApiKey(config.apiKey));
 
   api.get("/health", (_req, res) => {
-    res.json({ status: "ok", aiMode: service.aiMode, version: "1.0.0" });
+    const aiMode = guides.tutorMode === "gemini" || service.aiMode === "gemini"
+      ? "gemini"
+      : guides.tutorMode === "groq"
+        ? "groq"
+        : "demo";
+    res.json({ status: "ok", aiMode, tutorMode: guides.tutorMode, version: "1.1.0" });
   });
 
   api.get("/sops", (req, res) => {
@@ -154,7 +162,7 @@ export function createApp(service: SopService, config: Config, guides: AiGuideSe
     const detail = lang ? await service.translate(id, lang) : base;
     const pdf = await renderSopPdf(detail, { uploadsDir: config.uploadsDir, shareLink: shareLink(base.shareToken), fontPath: config.pdfFontPath });
     res.setHeader("Content-Type", "application/pdf");
-    res.setHeader("Content-Disposition", "inline; filename=\"" + asciiFilename(detail.title, "pdf") + "\"; filename*=UTF-8''" + encodeURIComponent(detail.title) + ".pdf");
+    res.setHeader("Content-Disposition", 'inline; filename="' + asciiFilename(detail.title, "pdf") + '"; filename*=UTF-8\'\'' + encodeURIComponent(detail.title) + ".pdf");
     res.send(pdf);
   });
 
@@ -168,14 +176,15 @@ export function createApp(service: SopService, config: Config, guides: AiGuideSe
     res.status(201).json({ guide: await guides.create(input) });
   });
 
-  api.post("/ai-guides/practice", async (req, res) => {
+  api.post("/ai-guides/practice", practiceLimiter, async (req, res) => {
     const input = parse(practiceSchema, req.body ?? {});
     res.json(await guides.practice(input));
   });
 
   api.get("/ai-guides/:id", (req, res) => {
     const { id } = parse(aiGuideIdParamSchema, req.params);
-    res.json({ guide: guides.get(id) });
+    const { lang } = parse(aiGuideListQuerySchema, req.query);
+    res.json({ guide: guides.get(id, lang) });
   });
 
   api.delete("/ai-guides/:id", (req, res) => {
@@ -201,52 +210,51 @@ export function createApp(service: SopService, config: Config, guides: AiGuideSe
 
   app.get("/s/:shareToken", (req, res) => {
     const parsed = shareTokenParamSchema.safeParse(req.params);
-    const lang = typeof req.query.lang === "string" ? req.query.lang : undefined;
-    const sop = parsed.success ? service.getByShareToken(parsed.data.shareToken, lang) : null;
+    const requestedLang = typeof req.query.lang === "string" ? req.query.lang : undefined;
+    const uiLang = resolveUiLang(requestedLang, "bg");
+    const sop = parsed.success ? service.getByShareToken(parsed.data.shareToken, requestedLang) : null;
     res.setHeader("Content-Type", "text/html; charset=utf-8");
-    res.setHeader(
-      "Content-Security-Policy",
-      "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
-    );
+    res.setHeader("Content-Security-Policy", SITE_CSP);
     if (!sop) {
-      res.status(404).send(renderNotFound());
+      res.status(404).send(renderNotFound(uiLang));
       return;
     }
-    res.send(renderViewer(sop, shareLink(sop.shareToken)));
+    res.send(renderViewer(sop, shareLink(sop.shareToken), uiLang));
   });
 
   app.get("/g/:shareToken", (req, res) => {
     const parsed = guideShareTokenParamSchema.safeParse(req.params);
-    const guide = parsed.success ? guides.getByShareToken(parsed.data.shareToken) : null;
+    const uiLang = resolveUiLang(req.query.lang, "bg");
+    const guide = parsed.success ? guides.getByShareToken(parsed.data.shareToken, uiLang) : null;
     res.setHeader("Content-Type", "text/html; charset=utf-8");
-    res.setHeader(
-      "Content-Security-Policy",
-      "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self' 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
-    );
+    res.setHeader("Content-Security-Policy", SITE_CSP);
     res.setHeader("Permissions-Policy", "camera=(), microphone=(self), geolocation=()");
     if (!guide) {
-      res.status(404).send(renderNotFound());
+      res.status(404).send(renderNotFound(uiLang));
       return;
     }
-    res.send(renderAiGuide(guide));
+    res.send(renderAiGuide(guide, uiLang));
   });
 
   app.get("/", (req, res) => {
+    const lang = siteLang(req.query.lang);
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     res.setHeader("Content-Security-Policy", SITE_CSP);
-    res.send(renderLanding(service.list({}), siteLang(req.query.lang), config.supportEmail, guides.list("bg")));
+    res.send(renderLanding(service.list({}), lang, config.supportEmail, guides.list(lang)));
   });
 
   app.get("/privacy", (req, res) => {
+    const lang = siteLang(req.query.lang);
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     res.setHeader("Content-Security-Policy", SITE_CSP);
-    res.send(renderPrivacy(siteLang(req.query.lang), config.supportEmail));
+    res.send(renderPrivacy(lang, config.supportEmail));
   });
 
   app.get("/terms", (req, res) => {
+    const lang = siteLang(req.query.lang);
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     res.setHeader("Content-Security-Policy", SITE_CSP);
-    res.send(renderTerms(siteLang(req.query.lang), config.supportEmail));
+    res.send(renderTerms(lang, config.supportEmail));
   });
 
   app.use((req, _res, next) => {
