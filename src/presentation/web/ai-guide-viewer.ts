@@ -24,6 +24,13 @@ const ICON = {
 };
 
 const GUIDE_CSS = [
+  ".back-link{display:inline-flex;align-items:center;gap:6px;text-decoration:none;color:var(--muted);font:700 13.5px/1 var(--font);padding:6px 0 10px;transition:color .16s ease-out}",
+  ".back-link:hover{color:var(--ink)}",
+  ".icon-note{margin:6px 0 0;font-size:12px;line-height:1.45;color:var(--muted);text-align:center;max-width:34ch}",
+  ".done-saved{margin:0 0 16px;font-size:13px;font-weight:700;color:var(--mint-ink)}",
+  ".done-actions{display:flex;flex-direction:column;gap:10px}",
+  ".done-secondary{appearance:none;border:1px solid var(--hairline);background:var(--elevated);color:var(--ink);text-decoration:none;font:700 14.5px/1 var(--font);padding:14px 18px;min-height:48px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;gap:7px;cursor:pointer}",
+  ".done-secondary:hover{border-color:var(--accent)}",
   ".shell{max-width:680px;margin:0 auto;padding:16px 16px 64px}",
   ".hero{margin-bottom:14px}",
   ".badge-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}",

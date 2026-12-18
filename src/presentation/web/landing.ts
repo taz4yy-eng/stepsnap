@@ -37,7 +37,7 @@ const LANDING_CSS = [
   ".btn-ghost{appearance:none;border:1px solid var(--hairline);background:var(--surface);color:var(--ink);text-decoration:none;font:700 15px/1 var(--font);padding:15px 20px;min-height:52px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;transition:background-color .16s ease-out,border-color .16s ease-out}",
   ".btn-ghost:hover{background:var(--elevated);border-color:var(--accent)}",
   ".hero-stage{background:var(--surface);border:1px solid var(--hairline);border-radius:28px;padding:22px;box-shadow:var(--shadow)}",
-  ".stage-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}",
+  ".stage-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:14px}",
   ".stage-step{font-size:12.5px;font-weight:800;color:var(--mint-ink)}",
   ".stage-bar{height:5px;border-radius:999px;background:var(--elevated);overflow:hidden;margin-bottom:16px}",
   ".stage-bar-fill{width:66%;height:100%;background:var(--mint);border-radius:999px}",
@@ -245,7 +245,7 @@ export function renderLanding(
     '">' +
     escapeHtml(c.chooseCardTitle) +
     "</a></div></div>" +
-    '<div class="hero-stage"><div class="stage-top"><span class="stage-step">ChatGPT · Gemini · Claude · Grok</span><span class="card-pill">BG · EN · ES · IT · FR</span></div><div class="stage-bar"><div class="stage-bar-fill"></div></div><div class="stage-phone">' +
+    '<div class="hero-stage"><div class="stage-top"><span class="stage-step">ChatGPT · Gemini · Claude · Grok</span><span class="card-pill" style="white-space:nowrap">" + (lang === "bg" ? "5 езика" : lang === "es" ? "5 idiomas" : lang === "it" ? "5 lingue" : lang === "fr" ? "5 langues" : "5 languages") + "</span></div><div class="stage-bar"><div class="stage-bar-fill"></div></div><div class="stage-phone">' +
     heroPhoneSvg() +
     '</div><p class="stage-caption">' +
     escapeHtml(c.coursesLead) +
