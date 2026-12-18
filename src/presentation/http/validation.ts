@@ -16,6 +16,15 @@ const optionalText = (max: number) =>
     .optional()
     .transform((v) => (v ? v : undefined));
 
+const nullableStepCue = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .nullable()
+    .optional()
+    .transform((v) => (v === "" ? null : v));
+
 export const generateFieldsSchema = z.object({
   title: optionalText(200),
   folder: optionalText(80),
@@ -40,7 +49,10 @@ const stepPatchSchema = z.object({
   timestampSec: z.number().min(0).max(86_400).optional(),
   imageUrl: imageUrl.optional(),
   isSafetyCritical: z.boolean().optional(),
-  warningText: z.string().trim().max(1000).nullable().optional().transform((v) => (v === "" ? null : v)),
+  warningText: nullableStepCue(1000),
+  whereToTap: nullableStepCue(240),
+  whenToTap: nullableStepCue(240),
+  whatToSay: nullableStepCue(500),
 });
 
 export const patchSchema = z

@@ -34,6 +34,9 @@ const SOP_SCHEMA = {
           isSafetyCritical: { type: "BOOLEAN" },
           warningText: { type: "STRING", nullable: true },
           imageIndex: { type: "INTEGER", nullable: true },
+          whereToTap: { type: "STRING", nullable: true },
+          whenToTap: { type: "STRING", nullable: true },
+          whatToSay: { type: "STRING", nullable: true },
         },
         required: ["title", "instruction", "timestampSec", "isSafetyCritical"],
       },
@@ -58,6 +61,9 @@ const TRANSLATION_SCHEMA = {
           title: { type: "STRING" },
           instruction: { type: "STRING" },
           warningText: { type: "STRING", nullable: true },
+          whereToTap: { type: "STRING", nullable: true },
+          whenToTap: { type: "STRING", nullable: true },
+          whatToSay: { type: "STRING", nullable: true },
         },
         required: ["title", "instruction"],
       },
@@ -106,7 +112,7 @@ export class GeminiAiProvider implements SopAiProvider {
       request.folder ? "Folder: " + request.folder : "Suggest a short folder name (department or area).",
       request.notes ? "Author notes: " + request.notes : "",
       "There are " + stepImageUrls.length + " candidate step images available, indexed from 0 in chronological order. For each step set imageIndex to the best matching image, or null.",
-      "Produce 3–15 ordered steps. Each instruction is 1–3 imperative sentences with concrete details (quantities, times, button names). timestampSec is the second in the recording where the step starts (0 if unknown).",
+      "Produce 3–15 ordered steps. Each instruction is 1–3 imperative sentences with concrete details (quantities, times, button names). Also populate whereToTap (exact button/spot to tap or touch), whenToTap (exact timing cue), and whatToSay (exact phrase to say/type/log if applicable, else null). timestampSec is the second in the recording where the step starts (0 if unknown).",
       "Mark isSafetyCritical true and fill warningText only for steps with real safety risks. Remove filler words. Return JSON only.",
     ]
       .filter(Boolean)
@@ -133,6 +139,9 @@ export class GeminiAiProvider implements SopAiProvider {
           isSafetyCritical: s.isSafetyCritical === true || warning !== null,
           warningText: warning,
           imageIndex: idx !== null && idx >= 0 && idx < stepImageUrls.length ? idx : null,
+          whereToTap: str(s.whereToTap) || null,
+          whenToTap: str(s.whenToTap) || null,
+          whatToSay: str(s.whatToSay) || null,
         };
       }),
     };

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AI_GUIDE_CATEGORIES, AI_GUIDE_DIFFICULTIES } from "../../domain/ai-guide.js";
+import { AI_GUIDE_CATEGORIES, AI_GUIDE_DIFFICULTIES, AI_GUIDE_TAP_ZONES } from "../../domain/ai-guide.js";
 
 const language = z.string().trim().toLowerCase().regex(/^[a-z]{2,3}(-[a-z0-9]{2,8})?$/, "Invalid language code");
 
@@ -27,6 +27,9 @@ export const aiGuideStepSchema = z.object({
   sayOrType: nullableText(1000),
   tip: nullableText(500),
   buttonHint: nullableText(80),
+  tapZone: z.enum(AI_GUIDE_TAP_ZONES).optional().default("none"),
+  whereToTap: nullableText(200),
+  whenToTap: nullableText(200),
 });
 
 export const createAiGuideSchema = z.object({
@@ -38,6 +41,9 @@ export const createAiGuideSchema = z.object({
   language: language.default("bg"),
   samplePrompt: optionalText(2000),
   notes: optionalText(4000),
+  personalNote: optionalText(400),
+  recipientName: optionalText(80),
+  whatAiCanDo: optionalText(500),
   steps: z
     .array(aiGuideStepSchema)
     .max(20)

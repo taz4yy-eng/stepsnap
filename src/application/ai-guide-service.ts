@@ -1,7 +1,24 @@
 import { randomBytes } from "node:crypto";
-import { BuiltInGuideError, NotFoundError, type AiGuide, type AiGuideStep, type AiGuideView, type CreateAiGuideInput, type PracticeInput, type PracticeResult } from "../domain/ai-guide.js";
+import {
+  AI_GUIDE_TAP_ZONES,
+  BuiltInGuideError,
+  NotFoundError,
+  type AiGuide,
+  type AiGuideStep,
+  type AiGuideTapZone,
+  type AiGuideView,
+  type CreateAiGuideInput,
+  type PracticeInput,
+  type PracticeResult,
+} from "../domain/ai-guide.js";
 import { newShareToken } from "../infrastructure/ids.js";
 import type { AiGuideRepository, AiGuideTutor, PracticeContext } from "./ai-guide-ports.js";
+
+function toTapZone(value: unknown): AiGuideTapZone {
+  return typeof value === "string" && (AI_GUIDE_TAP_ZONES as readonly string[]).includes(value)
+    ? (value as AiGuideTapZone)
+    : "none";
+}
 
 function renumber(steps: AiGuideStep[]): AiGuideStep[] {
   return steps.map((step, i) => ({
@@ -11,6 +28,9 @@ function renumber(steps: AiGuideStep[]): AiGuideStep[] {
     sayOrType: step.sayOrType?.trim() || null,
     tip: step.tip?.trim() || null,
     buttonHint: step.buttonHint?.trim() || null,
+    tapZone: toTapZone(step.tapZone),
+    whereToTap: step.whereToTap?.trim() || null,
+    whenToTap: step.whenToTap?.trim() || null,
   }));
 }
 
@@ -52,6 +72,8 @@ export class AiGuideService {
             }),
           );
     const now = new Date().toISOString();
+    const personalNote = this.resolvePersonalNote(input, language);
+    const whatAiCanDo = this.resolveWhatAiCanDo(input, language);
     const guide: AiGuide = {
       id: "guide_" + randomBytes(8).toString("hex"),
       shareToken: this.uniqueShareToken(),
@@ -63,6 +85,8 @@ export class AiGuideService {
       language,
       isBuiltIn: false,
       createdBy: input.createdBy.trim() || (language.startsWith("bg") ? "От близък" : "From family"),
+      personalNote,
+      whatAiCanDo,
       steps,
       createdAt: now,
       updatedAt: now,
@@ -89,6 +113,28 @@ export class AiGuideService {
     return this.tutor.practice({ ...input, language: input.language ?? guide?.language }, context);
   }
 
+  private resolvePersonalNote(input: CreateAiGuideInput, language: string): string | null {
+    const note = input.personalNote?.trim() || "";
+    const recipient = input.recipientName?.trim() || "";
+    if (note && recipient) {
+      return note.toLowerCase().startsWith(recipient.toLowerCase()) ? note : recipient + ", " + note;
+    }
+    if (note) return note;
+    if (recipient) {
+      return language.startsWith("bg")
+        ? recipient + ", не можеш да счупиш нищо — просто следвай стъпките една по една."
+        : recipient + ", you cannot break anything — just follow the steps one by one.";
+    }
+    return null;
+  }
+
+  private resolveWhatAiCanDo(input: CreateAiGuideInput, language: string): string | null {
+    if (input.whatAiCanDo?.trim()) return input.whatAiCanDo.trim();
+    return language.startsWith("bg")
+      ? "AI е като търпелив помощник в телефона ти — обяснява просто и ти помага стъпка по стъпка."
+      : "AI is like a patient helper in your phone — it explains things simply and guides you step by step.";
+  }
+
   private defaultSubtitle(input: CreateAiGuideInput): string {
     if (input.notes?.trim()) return input.notes.trim().slice(0, 200);
     return input.language.trim().toLowerCase().startsWith("bg")
@@ -97,7 +143,12 @@ export class AiGuideService {
   }
 
   private toView(guide: AiGuide): AiGuideView {
-    return { ...guide, shareUrl: this.publicBaseUrl.replace(/\/+$/, "") + "/g/" + guide.shareToken };
+    return {
+      ...guide,
+      personalNote: guide.personalNote ?? null,
+      whatAiCanDo: guide.whatAiCanDo ?? null,
+      shareUrl: this.publicBaseUrl.replace(/\/+$/, "") + "/g/" + guide.shareToken,
+    };
   }
 
   private uniqueShareToken(): string {

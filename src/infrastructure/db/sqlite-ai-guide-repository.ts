@@ -3,10 +3,12 @@ import type { AiGuideRepository } from "../../application/ai-guide-ports.js";
 import {
   AI_GUIDE_CATEGORIES,
   AI_GUIDE_DIFFICULTIES,
+  AI_GUIDE_TAP_ZONES,
   type AiGuide,
   type AiGuideCategory,
   type AiGuideDifficulty,
   type AiGuideStep,
+  type AiGuideTapZone,
 } from "../../domain/ai-guide.js";
 
 interface AiGuideRow {
@@ -20,6 +22,8 @@ interface AiGuideRow {
   language: string;
   is_built_in: number;
   created_by: string;
+  personal_note: string | null;
+  what_ai_can_do: string | null;
   steps_json: string;
   created_at: string;
   updated_at: string;
@@ -31,6 +35,26 @@ function toCategory(value: string): AiGuideCategory {
 
 function toDifficulty(value: string): AiGuideDifficulty {
   return (AI_GUIDE_DIFFICULTIES as readonly string[]).includes(value) ? (value as AiGuideDifficulty) : "starter";
+}
+
+function toTapZone(value: unknown): AiGuideTapZone {
+  return typeof value === "string" && (AI_GUIDE_TAP_ZONES as readonly string[]).includes(value)
+    ? (value as AiGuideTapZone)
+    : "none";
+}
+
+function normalizeSteps(raw: AiGuideStep[]): AiGuideStep[] {
+  return raw.map((s, i) => ({
+    stepNumber: s.stepNumber ?? i + 1,
+    title: s.title,
+    instruction: s.instruction,
+    sayOrType: s.sayOrType ?? null,
+    tip: s.tip ?? null,
+    buttonHint: s.buttonHint ?? null,
+    tapZone: toTapZone(s.tapZone),
+    whereToTap: s.whereToTap ?? null,
+    whenToTap: s.whenToTap ?? null,
+  }));
 }
 
 function rowToGuide(row: AiGuideRow): AiGuide {
@@ -45,7 +69,9 @@ function rowToGuide(row: AiGuideRow): AiGuide {
     language: row.language,
     isBuiltIn: Number(row.is_built_in) === 1,
     createdBy: row.created_by,
-    steps: JSON.parse(row.steps_json) as AiGuideStep[],
+    personalNote: row.personal_note ?? null,
+    whatAiCanDo: row.what_ai_can_do ?? null,
+    steps: normalizeSteps(JSON.parse(row.steps_json) as AiGuideStep[]),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -69,12 +95,26 @@ export class SqliteAiGuideRepository implements AiGuideRepository {
         language TEXT NOT NULL DEFAULT 'bg',
         is_built_in INTEGER NOT NULL DEFAULT 0,
         created_by TEXT NOT NULL,
+        personal_note TEXT,
+        what_ai_can_do TEXT,
         steps_json TEXT NOT NULL,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_ai_guides_language ON ai_guides(language);
     `);
+    this.ensureColumns();
+  }
+
+  private ensureColumns(): void {
+    const columns = this.db.prepare("PRAGMA table_info(ai_guides)").all() as Array<{ name: string }>;
+    const names = new Set(columns.map((c) => c.name));
+    if (!names.has("personal_note")) {
+      this.db.exec("ALTER TABLE ai_guides ADD COLUMN personal_note TEXT");
+    }
+    if (!names.has("what_ai_can_do")) {
+      this.db.exec("ALTER TABLE ai_guides ADD COLUMN what_ai_can_do TEXT");
+    }
   }
 
   list(language?: string): AiGuide[] {
@@ -103,7 +143,7 @@ export class SqliteAiGuideRepository implements AiGuideRepository {
   insert(guide: AiGuide): void {
     this.db
       .prepare(`INSERT INTO ai_guides (id, share_token, title, subtitle, category, difficulty, estimated_minutes, language,
-        is_built_in, created_by, steps_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        is_built_in, created_by, personal_note, what_ai_can_do, steps_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(
         guide.id,
         guide.shareToken,
@@ -115,6 +155,45 @@ export class SqliteAiGuideRepository implements AiGuideRepository {
         guide.language,
         guide.isBuiltIn ? 1 : 0,
         guide.createdBy,
+        guide.personalNote ?? null,
+        guide.whatAiCanDo ?? null,
+        JSON.stringify(guide.steps),
+        guide.createdAt,
+        guide.updatedAt,
+      );
+  }
+
+  upsertBuiltIn(guide: AiGuide): void {
+    this.db
+      .prepare(`INSERT INTO ai_guides (id, share_token, title, subtitle, category, difficulty, estimated_minutes, language,
+        is_built_in, created_by, personal_note, what_ai_can_do, steps_json, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          share_token = excluded.share_token,
+          title = excluded.title,
+          subtitle = excluded.subtitle,
+          category = excluded.category,
+          difficulty = excluded.difficulty,
+          estimated_minutes = excluded.estimated_minutes,
+          language = excluded.language,
+          is_built_in = 1,
+          created_by = excluded.created_by,
+          personal_note = excluded.personal_note,
+          what_ai_can_do = excluded.what_ai_can_do,
+          steps_json = excluded.steps_json,
+          updated_at = excluded.updated_at`)
+      .run(
+        guide.id,
+        guide.shareToken,
+        guide.title,
+        guide.subtitle,
+        guide.category,
+        guide.difficulty,
+        guide.estimatedMinutes,
+        guide.language,
+        guide.createdBy,
+        guide.personalNote ?? null,
+        guide.whatAiCanDo ?? null,
         JSON.stringify(guide.steps),
         guide.createdAt,
         guide.updatedAt,
@@ -122,7 +201,8 @@ export class SqliteAiGuideRepository implements AiGuideRepository {
   }
 
   delete(id: string): boolean {
-    return Number(this.db.prepare("DELETE FROM ai_guides WHERE id = ?").run(id).changes) > 0;
+    const result = this.db.prepare("DELETE FROM ai_guides WHERE id = ?").run(id);
+    return Number(result.changes) > 0;
   }
 
   close(): void {

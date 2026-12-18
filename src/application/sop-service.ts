@@ -26,7 +26,12 @@ export function toDetail(sop: Sop, publicBaseUrl: string): SopDetail {
     estimatedMinutes: sop.estimatedMinutes,
     toolsRequired: sop.toolsRequired,
     safetyWarnings: sop.safetyWarnings,
-    steps: sop.steps.map((s) => ({ ...s })),
+    steps: sop.steps.map((s) => ({
+      ...s,
+      whereToTap: s.whereToTap ?? null,
+      whenToTap: s.whenToTap ?? null,
+      whatToSay: s.whatToSay ?? null,
+    })),
     createdAt: sop.createdAt,
     updatedAt: sop.updatedAt,
   };
@@ -117,6 +122,9 @@ export class SopService {
           imageUrl: s.imageIndex !== null ? (stepImageUrls[s.imageIndex] ?? null) : null,
           isSafetyCritical: s.isSafetyCritical,
           warningText: s.warningText,
+          whereToTap: s.whereToTap ?? null,
+          whenToTap: s.whenToTap ?? null,
+          whatToSay: s.whatToSay ?? null,
         })),
       ),
       createdAt: now,
@@ -149,6 +157,9 @@ export class SopService {
               imageUrl: s.imageUrl !== undefined ? s.imageUrl : (existing?.imageUrl ?? null),
               isSafetyCritical: s.isSafetyCritical ?? existing?.isSafetyCritical ?? false,
               warningText: s.warningText !== undefined ? s.warningText : (existing?.warningText ?? null),
+              whereToTap: s.whereToTap !== undefined ? s.whereToTap : (existing?.whereToTap ?? null),
+              whenToTap: s.whenToTap !== undefined ? s.whenToTap : (existing?.whenToTap ?? null),
+              whatToSay: s.whatToSay !== undefined ? s.whatToSay : (existing?.whatToSay ?? null),
             };
           }),
         )
@@ -185,6 +196,7 @@ export class SopService {
     const sop = this.require(id);
     const target = normalizeLanguage(targetLanguage);
     if (target === sop.language) return toDetail(sop, this.publicBaseUrl);
+
     const cached = this.repo.getTranslation(id, target);
     if (cached) return toDetail({ ...cached, language: target }, this.publicBaseUrl);
 
@@ -194,7 +206,14 @@ export class SopService {
       folder: sop.folder,
       toolsRequired: sop.toolsRequired,
       safetyWarnings: sop.safetyWarnings,
-      steps: sop.steps.map((s) => ({ title: s.title, instruction: s.instruction, warningText: s.warningText })),
+      steps: sop.steps.map((s) => ({
+        title: s.title,
+        instruction: s.instruction,
+        warningText: s.warningText,
+        whereToTap: s.whereToTap ?? null,
+        whenToTap: s.whenToTap ?? null,
+        whatToSay: s.whatToSay ?? null,
+      })),
     };
     const translated = await this.ai.translateSop(content, sop.language, target);
     const result: Sop = {
@@ -210,6 +229,9 @@ export class SopService {
         title: translated.steps[i]?.title ?? s.title,
         instruction: translated.steps[i]?.instruction ?? s.instruction,
         warningText: translated.steps[i]?.warningText ?? null,
+        whereToTap: translated.steps[i]?.whereToTap ?? s.whereToTap ?? null,
+        whenToTap: translated.steps[i]?.whenToTap ?? s.whenToTap ?? null,
+        whatToSay: translated.steps[i]?.whatToSay ?? s.whatToSay ?? null,
       })),
     };
     this.repo.saveTranslation(id, target, result);
@@ -248,4 +270,3 @@ export class SopService {
     }
   }
 }
-

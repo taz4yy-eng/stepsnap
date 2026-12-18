@@ -39,6 +39,9 @@ export interface GeneratedStep {
   warningText: string | null;
   /** Index into the list of available step images, or null for no image. */
   imageIndex: number | null;
+  whereToTap?: string | null;
+  whenToTap?: string | null;
+  whatToSay?: string | null;
 }
 
 export interface GeneratedSop {
@@ -57,7 +60,7 @@ export interface TranslatableContent {
   folder: string;
   toolsRequired: string[];
   safetyWarnings: string[];
-  steps: Array<Pick<Sop["steps"][number], "title" | "instruction" | "warningText">>;
+  steps: Array<Pick<Sop["steps"][number], "title" | "instruction" | "warningText" | "whereToTap" | "whenToTap" | "whatToSay">>;
 }
 
 export interface SopAiProvider {

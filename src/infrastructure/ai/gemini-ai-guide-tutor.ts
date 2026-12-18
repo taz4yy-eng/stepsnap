@@ -1,5 +1,5 @@
 import type { AiGuideTutor, GuideStepDraft, PracticeContext } from "../../application/ai-guide-ports.js";
-import type { AiGuideStep, PracticeInput, PracticeResult } from "../../domain/ai-guide.js";
+import { AI_GUIDE_TAP_ZONES, type AiGuideStep, type AiGuideTapZone, type PracticeInput, type PracticeResult } from "../../domain/ai-guide.js";
 import { buildFallbackSteps, guidedPractice } from "./guided-ai-guide-tutor.js";
 
 const REQUEST_TIMEOUT_MS = 30_000;
@@ -17,8 +17,11 @@ const STEPS_SCHEMA = {
           sayOrType: { type: "STRING", nullable: true },
           tip: { type: "STRING", nullable: true },
           buttonHint: { type: "STRING", nullable: true },
+          tapZone: { type: "STRING", enum: [...AI_GUIDE_TAP_ZONES] },
+          whereToTap: { type: "STRING", nullable: true },
+          whenToTap: { type: "STRING", nullable: true },
         },
-        required: ["title", "instruction"],
+        required: ["title", "instruction", "tapZone"],
       },
     },
   },
@@ -49,6 +52,11 @@ function nullable(value: unknown, max: number): string | null {
   return text ? text.slice(0, max) : null;
 }
 
+function toTapZone(value: unknown): AiGuideTapZone {
+  const text = str(value);
+  return (AI_GUIDE_TAP_ZONES as readonly string[]).includes(text) ? (text as AiGuideTapZone) : "none";
+}
+
 export class GeminiAiGuideTutor implements AiGuideTutor {
   readonly mode = "gemini" as const;
 
@@ -66,7 +74,7 @@ export class GeminiAiGuideTutor implements AiGuideTutor {
       "Category: " + draft.category,
       draft.notes ? "Notes from the family member or mentor: " + draft.notes : "",
       draft.samplePrompt ? "Example phrase the learner can say or type: " + draft.samplePrompt : "",
-      "Each step: short title, instruction of 1–2 simple sentences, sayOrType = the exact phrase to say or type (or null), tip = one friendly tip (or null), buttonHint = the button name to tap (or null).",
+      "Each step: short title, instruction of 1–2 simple sentences, sayOrType = exact phrase to say or type (or null), tip = one friendly tip (or null), buttonHint = short button name (or null), tapZone = one of open-app|mic|camera|input|upload|send|none, whereToTap = exact plain cue of where on the screen to tap, whenToTap = exact timing cue of when to tap.",
       "Return JSON only.",
     ]
       .filter(Boolean)
@@ -84,10 +92,13 @@ export class GeminiAiGuideTutor implements AiGuideTutor {
           sayOrType: nullable(s.sayOrType, 1000),
           tip: nullable(s.tip, 500),
           buttonHint: nullable(s.buttonHint, 80),
+          tapZone: toTapZone(s.tapZone),
+          whereToTap: nullable(s.whereToTap, 200),
+          whenToTap: nullable(s.whenToTap, 200),
         }));
-      return steps.length === 3 ? steps : buildFallbackSteps(draft);
+      return steps.length > 0 ? steps : buildFallbackSteps(draft);
     } catch (error) {
-      console.error("Gemini guide step generation failed, using guided fallback:", error instanceof Error ? error.message : error);
+      console.error("Gemini buildSteps failed, using fallback:", error instanceof Error ? error.message : error);
       return buildFallbackSteps(draft);
     }
   }
@@ -97,7 +108,6 @@ export class GeminiAiGuideTutor implements AiGuideTutor {
       TUTOR_RULES,
       context.guideTitle ? "Current lesson: " + context.guideTitle : "",
       context.stepTitle ? "Current step: " + context.stepTitle : "",
-      input.language ? "Guide language: " + input.language : "",
       "The learner typed or said:",
       input.prompt,
       "reply: a helpful answer of 2–5 short sentences. coachingTip: one short encouraging sentence about how to use AI better.",

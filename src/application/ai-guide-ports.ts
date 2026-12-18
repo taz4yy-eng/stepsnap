@@ -6,6 +6,7 @@ export interface AiGuideRepository {
   findByShareToken(shareToken: string): AiGuide | null;
   countBuiltIn(): number;
   insert(guide: AiGuide): void;
+  upsertBuiltIn(guide: AiGuide): void;
   delete(id: string): boolean;
 }
 

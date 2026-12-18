@@ -1,14 +1,15 @@
 import type { AiGuideTutor, GuideStepDraft, PracticeContext } from "../../application/ai-guide-ports.js";
 import type { AiGuideCategory, AiGuideStep, PracticeInput, PracticeResult } from "../../domain/ai-guide.js";
 
-type Topic = "medicine" | "bill" | "scam" | "writing" | "voice" | "general";
+type Topic = "medicine" | "bill" | "scam" | "upload" | "writing" | "voice" | "general";
 
 const TOPIC_PATTERNS: Array<[Topic, RegExp]> = [
   ["scam", /измам|съмнител|sms|смс|линк|банка|карт[аата]|пин|парол|пратк|куриер|scam|fraud|suspicious|phish|bank|password|parcel|delivery/i],
   ["medicine", /лекарств|листовк|хапч|доз[аи]|аптек|рецепт|лекар|medicine|medication|leaflet|pill|dose|dosage|pharmac/i],
   ["bill", /сметк|фактур|ток|парно|вода|плащан|сума|bill|invoice|utility|payment|amount/i],
+  ["upload", /кач[аи]|прикач|файл|сайт|обяв|форм[аи]|документ|upload|attach|website|form|listing/i],
   ["writing", /молб|писм|поздрав|рожден|имейл|честит|напиши|letter|greeting|birthday|e-?mail|write|application/i],
-  ["voice", /глас|микрофон|говор|voice|microphone|speak/i],
+  ["voice", /глас|микрофон|говор|chatgpt|помагаш|voice|microphone|speak/i],
 ];
 
 const CATEGORY_TOPIC: Record<AiGuideCategory, Topic> = {
@@ -31,6 +32,7 @@ export function detectTopic(prompt: string, context: PracticeContext): Topic {
     if (pattern.test(prompt)) return topic;
   }
   if (context.category === "photo" && context.guideTitle && /сметк|bill/i.test(context.guideTitle)) return "bill";
+  if (context.category === "writing" && context.guideTitle && /кач|сайт|upload/i.test(context.guideTitle)) return "upload";
   return context.category ? CATEGORY_TOPIC[context.category] : "general";
 }
 
@@ -53,6 +55,12 @@ const BG: Record<Topic, { reply: string; tip: string }> = {
       "Не натискай линка и не давай лични данни. Ако имаш съмнение, обади се на банката на номера от картата ти или попитай близък човек.",
     tip: "Правилно, че проверяваш! Никога не казвай ПИН, парола или код от SMS — банката не ги иска.",
   },
+  upload: {
+    reply:
+      "За да качиш снимка или документ в сайт: потърси бутона „Прикачи“, „Избери файл“ или знака „+“. Ако не си сигурен кой е бутонът, снимай екрана и попитай AI: „Къде да натисна тук, за да кача снимката?“ " +
+      "AI ще ти каже точно кой бутон да докоснеш и може да ти напише готовия текст.",
+    tip: "Много практично! Никога не качвай лична карта или банкова карта в непознати сайтове.",
+  },
   writing: {
     reply:
       "Ето как AI ще ти помогне да напишеш текста: кажи за кого е, какво искаш и какъв тон — учтив или топъл. " +
@@ -61,8 +69,8 @@ const BG: Record<Topic, { reply: string; tip: string }> = {
   },
   voice: {
     reply:
-      "Можеш да говориш с AI съвсем естествено, както със съсед. Натисни микрофона, кажи въпроса си спокойно и изчакай отговора. " +
-      "Ако не разбереш нещо, просто кажи: „Обясни ми го по-просто.“",
+      "Мога да ти помагам всеки ден с прости неща: 1) да обяснявам сметки и листовки от снимка, 2) да пиша съобщения, поздрави или молби, 3) да проверявам съмнителни SMS-и. " +
+      "Просто натисни микрофона, говори спокойно на български и ако нещо не е ясно, кажи: „Обясни ми по-просто.“",
     tip: "Отлично! Няма грешни въпроси — питай колкото пъти искаш.",
   },
   general: {
@@ -92,6 +100,11 @@ const EN: Record<Topic, { reply: string; tip: string }> = {
       "Do not tap the link and never share personal details. If unsure, call your bank using the number on your card.",
     tip: "Good job checking! Never share a PIN, password or SMS code.",
   },
+  upload: {
+    reply:
+      "To upload a photo or file on a website, look for \"Upload\", \"Choose file\" or a \"+\" button. If you are unsure, take a photo of the screen and ask AI which button to tap.",
+    tip: "Smart approach! Never upload an ID or bank card to an unfamiliar website.",
+  },
   writing: {
     reply:
       "Tell the AI who the text is for, what you want, and the tone, for example: \"Write a polite letter to [organisation] about [topic]\" or \"Write a warm birthday greeting for [name]\". " +
@@ -100,22 +113,22 @@ const EN: Record<Topic, { reply: string; tip: string }> = {
   },
   voice: {
     reply:
-      "You can talk to AI naturally, like talking to a neighbour. Tap the microphone, say your question calmly and wait for the answer. " +
-      "If something is unclear, say: \"Explain it more simply.\"",
+      "I can help every day with simple tasks: reading bills or leaflets from a photo, writing polite messages or greetings, and checking suspicious texts. " +
+      "Tap the microphone, speak naturally, and say \"Explain it more simply\" whenever needed.",
     tip: "Excellent! There are no wrong questions.",
   },
   general: {
     reply:
       "Good question! Tell the AI what you want to understand and add: \"Explain it in simple words and short sentences.\" " +
       "If the answer is still hard, ask: \"Give me an example.\"",
-    tip: "Well done for trying! Ask in your own words.",
+    tip: "Great job trying! You can always ask in your own words.",
   },
 };
 
 export function guidedPractice(input: PracticeInput, context: PracticeContext): PracticeResult {
-  const topic = detectTopic(input.prompt + " " + (context.stepTitle ?? ""), context);
-  const text = (isEnglishPrompt(input.prompt, input.language) ? EN : BG)[topic];
-  return { reply: text.reply, coachingTip: text.tip, mode: "guided" };
+  const table = isEnglishPrompt(input.prompt, input.language) ? EN : BG;
+  const entry = table[detectTopic(input.prompt, context)];
+  return { reply: entry.reply, coachingTip: entry.tip, mode: "guided" };
 }
 
 type StepTemplate = Omit<AiGuideStep, "stepNumber">;
@@ -124,25 +137,34 @@ function bgSteps(draft: GuideStepDraft): StepTemplate[] {
   const phrase = draft.samplePrompt?.trim() || "Обясни ми с прости думи: " + draft.title;
   return [
     {
-      title: "Отвори AI и избери как ще питаш",
-      instruction: "Отвори приложението с AI на телефона. Можеш да пишеш в полето или да натиснеш микрофона и да говориш.",
+      title: "Отвори AI и избери как да попиташ",
+      instruction: "Отвори ChatGPT на телефона си. Можеш да говориш с микрофона или да прикачиш снимка с бутона „+“.",
       sayOrType: null,
-      tip: "Ако телефонът поиска достъп до микрофона, натисни „Разреши“.",
+      tip: "Ако телефонът поиска разрешение за микрофон, натисни „Разреши“.",
       buttonHint: "Микрофон",
+      tapZone: draft.category === "photo" ? "camera" : draft.category === "writing" ? "upload" : "mic",
+      whereToTap: draft.category === "photo" ? "Иконката за камера долу вляво" : "Микрофонът долу вдясно",
+      whenToTap: "Веднага щом отвориш ChatGPT",
     },
     {
-      title: "Кажи или напиши въпроса",
-      instruction: "Използвай готовата фраза по-долу. Можеш да я промениш със свои думи.",
+      title: "Кажи или напиши въпроса си",
+      instruction: "Използвай готовата фраза по-долу — можеш да я промениш със свои думи.",
       sayOrType: phrase,
       tip: draft.notes?.trim() ? draft.notes.trim().slice(0, 300) : "Говори спокойно, както говориш с близък човек.",
-      buttonHint: "Изпрати",
+      buttonHint: "Поле за въпрос",
+      tapZone: "input",
+      whereToTap: "Полето за съобщение долу в средата",
+      whenToTap: "Когато си готов да зададеш въпроса",
     },
     {
-      title: "Прочети отговора и попитай пак",
-      instruction: "Прочети отговора бавно. Ако нещо не е ясно, помоли AI да го обясни по-просто.",
+      title: "Изпрати и прочети отговора спокойно",
+      instruction: "Натисни стрелката за изпращане. Ако нещо не е ясно, помоли AI да го обясни по-просто.",
       sayOrType: "Моля те, обясни ми го по-просто и по-кратко.",
-      tip: "При важни решения за здраве или пари се посъветвай и с близък човек или специалист.",
-      buttonHint: null,
+      tip: "За важни решения за здраве или пари винаги провери и с близък или специалист.",
+      buttonHint: "Изпрати",
+      tapZone: "send",
+      whereToTap: "Стрелката за изпращане долу вдясно",
+      whenToTap: "Щом въпросът е готов",
     },
   ];
 }
@@ -152,24 +174,33 @@ function enSteps(draft: GuideStepDraft): StepTemplate[] {
   return [
     {
       title: "Open AI and choose how to ask",
-      instruction: "Open the AI app on your phone. You can type in the box or tap the microphone and speak.",
+      instruction: "Open ChatGPT on your phone. You can type in the box or tap the microphone and speak.",
       sayOrType: null,
       tip: "If the phone asks for microphone access, tap Allow.",
       buttonHint: "Microphone",
+      tapZone: draft.category === "photo" ? "camera" : draft.category === "writing" ? "upload" : "mic",
+      whereToTap: draft.category === "photo" ? "Camera icon at bottom-left" : "Microphone at bottom-right",
+      whenToTap: "Right after opening ChatGPT",
     },
     {
       title: "Say or type your question",
       instruction: "Use the ready-made phrase below. You can change it in your own words.",
       sayOrType: phrase,
       tip: draft.notes?.trim() ? draft.notes.trim().slice(0, 300) : "Speak calmly, as you would to someone close to you.",
-      buttonHint: "Send",
+      buttonHint: "Message box",
+      tapZone: "input",
+      whereToTap: "Message box at the bottom",
+      whenToTap: "When you are ready to ask",
     },
     {
-      title: "Read the answer and ask again",
-      instruction: "Read the answer slowly. If something is unclear, ask the AI to explain it more simply.",
+      title: "Send and read the answer calmly",
+      instruction: "Tap the send arrow. If something is unclear, ask the AI to explain it more simply.",
       sayOrType: "Please explain it more simply and briefly.",
       tip: "For important health or money decisions, also check with a family member or a professional.",
-      buttonHint: null,
+      buttonHint: "Send",
+      tapZone: "send",
+      whereToTap: "Send arrow at bottom-right",
+      whenToTap: "Once your question is ready",
     },
   ];
 }

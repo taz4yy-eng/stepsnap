@@ -289,11 +289,16 @@ export class DemoAiProvider implements SopAiProvider {
         estimatedMinutes: template.estimatedMinutes,
         toolsRequired: template.tools[lang],
         safetyWarnings: template.warnings[lang],
-        steps: template.steps.map((s) => ({
+        steps: template.steps.map((s, idx) => ({
           title: s.title[lang],
           instruction: s.instruction[lang],
           isSafetyCritical: Boolean(s.warning),
           warningText: s.warning ? s.warning[lang] : null,
+          whereToTap: lang === "bg" ? "Основната зона за стъпка " + (idx + 1) : "Primary control for step " + (idx + 1),
+          whenToTap: idx === 0
+            ? (lang === "bg" ? "В началото на процеса" : "At the start of the procedure")
+            : (lang === "bg" ? "Веднага след стъпка " + idx : "Right after step " + idx),
+          whatToSay: null,
         })),
       };
     } else {
@@ -306,11 +311,16 @@ export class DemoAiProvider implements SopAiProvider {
         estimatedMinutes: request.captureMode === "screen" ? 4 : 7,
         toolsRequired: copy.tools[request.captureMode],
         safetyWarnings: copy.warnings,
-        steps: copy.steps.map((s) => ({
+        steps: copy.steps.map((s, idx) => ({
           title: s.title,
           instruction: s.instruction(title),
           isSafetyCritical: Boolean(s.warning),
           warningText: s.warning ?? null,
+          whereToTap: lang === "bg" ? "Бутонът / зоната за стъпка " + (idx + 1) : "Button / area for step " + (idx + 1),
+          whenToTap: idx === 0
+            ? (lang === "bg" ? "Преди да започнеш" : "Before starting")
+            : (lang === "bg" ? "Щом приключиш стъпка " + idx : "Once step " + idx + " is complete"),
+          whatToSay: null,
         })),
       };
     }
@@ -373,6 +383,9 @@ export class DemoAiProvider implements SopAiProvider {
         title: tr(s.title),
         instruction: tr(s.instruction),
         warningText: s.warningText === null ? null : tr(s.warningText),
+        whereToTap: s.whereToTap ? tr(s.whereToTap) : null,
+        whenToTap: s.whenToTap ? tr(s.whenToTap) : null,
+        whatToSay: s.whatToSay ? tr(s.whatToSay) : null,
       })),
     };
   }

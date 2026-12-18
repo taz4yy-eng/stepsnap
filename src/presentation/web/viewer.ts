@@ -1,253 +1,176 @@
-import type { SopDetail } from "../../domain/sop.js";
+import type { SopDetail, SopStep } from "../../domain/sop.js";
+
+const FONTS =
+  '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>' +
+  '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap">';
+
+const ICON = {
+  check: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>',
+  arrowLeft: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>',
+  arrowRight: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>',
+  alert: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+  share: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>',
+};
+
+const CSS = [
+  ":root{--bg:#F6F4EF;--surface:#FFFFFF;--ink:#141413;--muted:#57534E;--body:#3F3C38;--hairline:#EAE6DE;--accent:#D94E1F;--accent-hover:#BE4117;--accent-soft:#FFF3EE;--warn:#9A3412;--warn-bg:#FEF3C7;--ok:#15803D;--radius:24px;--shadow:0 1px 2px rgba(20,20,19,.04),0 10px 30px rgba(20,20,19,.06);--font:'Manrope',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}",
+  "*,*::before,*::after{box-sizing:border-box}",
+  "body{margin:0;min-height:100dvh;background:var(--bg);color:var(--ink);font:500 16px/1.55 var(--font);-webkit-font-smoothing:antialiased}",
+  ":focus-visible{outline:2.5px solid var(--accent);outline-offset:3px;border-radius:12px}",
+  ".shell{max-width:720px;margin:0 auto;padding:20px 18px 56px}",
+  ".topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px}",
+  ".brand{display:inline-flex;align-items:center;gap:9px;text-decoration:none;color:var(--ink);font-weight:800;font-size:15px;letter-spacing:-.02em}",
+  ".brand-dot{width:28px;height:28px;border-radius:9px;background:var(--ink);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:800}",
+  ".seg{display:inline-flex;background:rgba(20,20,19,.06);padding:4px;border-radius:999px;gap:2px}",
+  ".seg button{appearance:none;border:0;background:transparent;color:var(--muted);font:700 13px/1 var(--font);padding:8px 13px;border-radius:999px;cursor:pointer;transition:background-color .16s ease-out,color .16s ease-out}",
+  ".seg button[aria-pressed='true']{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(20,20,19,.08)}",
+  ".hero{margin-bottom:20px}",
+  ".meta-row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}",
+  ".pill{font-size:12.5px;font-weight:700;color:var(--muted);background:rgba(20,20,19,.05);padding:6px 12px;border-radius:999px}",
+  ".pill-accent{color:var(--accent);background:var(--accent-soft)}",
+  "h1{margin:0 0 8px;font-size:clamp(24px,4.5vw,32px);line-height:1.15;font-weight:800;letter-spacing:-.025em}",
+  ".summary{margin:0;font-size:16px;line-height:1.55;color:var(--muted)}",
+  ".progress-wrap{display:flex;align-items:center;gap:12px;margin:16px 0 20px}",
+  ".progress-track{flex:1;height:5px;border-radius:999px;background:var(--hairline);overflow:hidden}",
+  ".progress-fill{height:100%;border-radius:999px;background:var(--accent);width:0;transition:width .24s ease-out}",
+  ".progress-label{font-size:13px;font-weight:700;color:var(--muted);white-space:nowrap}",
+  ".info-strip{background:var(--surface);border:1px solid rgba(20,20,19,.06);border-radius:20px;padding:16px 18px;margin-bottom:18px;display:flex;flex-direction:column;gap:12px;box-shadow:0 1px 2px rgba(20,20,19,.04)}",
+  ".info-label{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}",
+  ".chips{display:flex;flex-wrap:wrap;gap:6px}",
+  ".chip{background:var(--bg);color:var(--body);font-size:13.5px;font-weight:600;padding:6px 11px;border-radius:999px}",
+  ".warn-list{margin:0;padding-left:18px;color:var(--warn);font-size:14px;font-weight:600}",
+  ".steps{display:flex;flex-direction:column;gap:16px}",
+  ".step-card{background:var(--surface);border:1px solid rgba(20,20,19,.06);border-radius:var(--radius);box-shadow:var(--shadow);padding:20px;display:flex;flex-direction:column;gap:14px;transition:opacity .18s ease-out}",
+  ".step-card[data-done='true']{opacity:.78}",
+  ".step-top{display:flex;align-items:center;justify-content:space-between;gap:10px}",
+  ".step-num{font-size:12.5px;font-weight:800;color:var(--accent);background:var(--accent-soft);padding:6px 12px;border-radius:999px}",
+  ".check-btn{appearance:none;border:0;background:var(--bg);color:var(--ink);font:700 13px/1 var(--font);padding:8px 13px;border-radius:999px;min-height:36px;display:inline-flex;align-items:center;gap:6px;cursor:pointer;transition:background-color .16s ease-out,color .16s ease-out}",
+  ".check-btn[aria-pressed='true']{background:var(--ok);color:#fff}",
+  ".photo-wrap{position:relative;border-radius:16px;overflow:hidden;background:var(--bg)}",
+  ".photo-wrap img{display:block;width:100%;max-height:320px;object-fit:cover}",
+  ".tap-badge{position:absolute;top:12px;left:12px;width:32px;height:32px;border-radius:999px;background:var(--accent);color:#fff;font-size:14px;font-weight:800;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(217,78,31,.38)}",
+  ".step-title{margin:0;font-size:21px;line-height:1.22;font-weight:800;letter-spacing:-.02em}",
+  ".step-inst{margin:0;font-size:16.5px;line-height:1.58;color:var(--body)}",
+  ".cues{display:flex;flex-direction:column;gap:8px}",
+  ".cue{background:var(--bg);border-radius:14px;padding:10px 13px;font-size:14px;line-height:1.45;color:var(--body);display:flex;gap:8px;align-items:baseline}",
+  ".cue-say{background:var(--accent-soft)}",
+  ".cue-k{font-weight:800;color:var(--ink);white-space:nowrap;font-size:13px}",
+  ".cue-say .cue-k{color:var(--accent)}",
+  ".warn-pill{background:var(--warn-bg);color:var(--warn);border-radius:14px;padding:10px 13px;font-size:14px;font-weight:700;display:flex;align-items:flex-start;gap:8px}",
+  ".single-nav{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:18px}",
+  ".btn-back{appearance:none;border:0;background:transparent;color:var(--muted);font:700 15px/1 var(--font);padding:13px 14px;border-radius:999px;min-height:48px;display:inline-flex;align-items:center;gap:6px;cursor:pointer}",
+  ".btn-back:disabled{opacity:.3;cursor:default}",
+  ".btn-next{appearance:none;border:0;background:var(--accent);color:#fff;font:700 15.5px/1 var(--font);padding:14px 22px;border-radius:999px;min-height:50px;display:inline-flex;align-items:center;gap:8px;cursor:pointer;box-shadow:0 6px 18px rgba(217,78,31,.24)}",
+  ".btn-next:hover{background:var(--accent-hover)}",
+  ".foot{margin-top:28px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:13.5px}",
+  ".share-btn{appearance:none;border:0;background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(20,20,19,.06),0 0 0 1px rgba(20,20,19,.06);font:700 13.5px/1 var(--font);padding:10px 15px;border-radius:999px;display:inline-flex;align-items:center;gap:7px;cursor:pointer}",
+  "[hidden]{display:none!important}",
+].join("");
 
 export function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch] ?? ch);
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
-interface ViewerLabels {
-  steps: string;
-  tools: string;
-  safety: string;
-  caution: string;
-  minutes: string;
-  progress: string;
-  runMode: string;
-  reset: string;
-  print: string;
-  sticker: string;
-  stickerHint: string;
-  downloadQr: string;
-  done: string;
-  of: string;
-  skip: string;
-}
-
-const LABELS: Record<string, ViewerLabels> = {
-  bg: {
-    steps: "Стъпки",
-    tools: "Какво ти трябва",
-    safety: "Безопасност",
-    caution: "Внимание",
-    minutes: "мин",
-    progress: "Изпълнени стъпки",
-    runMode: "Режим изпълнение",
-    reset: "Нулирай",
-    print: "Печат",
-    sticker: "QR стикер",
-    stickerHint: "Изрежи по пунктира и залепи до работното място. Сканирай с телефона, за да отвориш ръководството.",
-    downloadQr: "Изтегли QR",
-    done: "Всички стъпки са изпълнени",
-    of: "от",
-    skip: "Към съдържанието",
-  },
-  en: {
-    steps: "Steps",
-    tools: "What you need",
-    safety: "Safety",
-    caution: "Caution",
-    minutes: "min",
-    progress: "Steps completed",
-    runMode: "Run mode",
-    reset: "Reset",
-    print: "Print",
-    sticker: "QR sticker",
-    stickerHint: "Cut along the dashed line and stick it next to the workstation. Scan with a phone to open this guide.",
-    downloadQr: "Download QR",
-    done: "All steps completed",
-    of: "of",
-    skip: "Skip to content",
-  },
-};
-const CSS = [
-":root{--paper:#F7F5F0;--surface:#FFFFFF;--border:#E4E2DC;--ink:#18181B;--muted:#52525B;--accent:#D94E1F;--accent-press:#B83E15;--success:#15803D;--warn:#B45309;--warn-bg:#FEF3C7;--sans:'Plus Jakarta Sans',sans-serif;--mono:'JetBrains Mono',ui-monospace,monospace}",
-"*,*::before,*::after{box-sizing:border-box}",
-"html{-webkit-text-size-adjust:100%}",
-"body{margin:0;background-color:var(--paper);color:var(--ink);font:400 16px/1.55 var(--sans);background-image:linear-gradient(rgba(228,226,220,.55) 1px,transparent 1px);background-size:100% 32px}",
-":focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:4px}",
-".skip{position:absolute;left:-999px;top:8px;background:var(--ink);color:#fff;padding:8px 12px}",
-".skip:focus{left:8px;z-index:10}",
-".topbar{position:sticky;top:0;z-index:5;background:var(--paper);border-bottom:1px solid var(--border)}",
-".topbar-in{max-width:760px;margin:0 auto;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px}",
-".brand{display:flex;align-items:center;gap:8px;font-weight:800;letter-spacing:-.01em;text-decoration:none;color:var(--ink)}",
-".brand-mark{width:26px;height:26px;border-radius:5px;background:var(--ink);color:#fff;font:700 11px/26px var(--mono);text-align:center}",
-".actions{display:flex;gap:8px;flex-wrap:wrap}",
-".btn{appearance:none;border:1px solid var(--ink);background:var(--surface);color:var(--ink);font:600 14px/1 var(--sans);padding:10px 12px;border-radius:6px;cursor:pointer;min-height:40px;display:inline-flex;align-items:center;gap:6px;text-decoration:none;transition:transform 160ms ease-out,background-color 160ms ease-out}",
-".btn:hover{background:#EFECE5}",
-".btn:active{transform:translateY(1px)}",
-".btn[aria-pressed='true'],.btn-primary{background:var(--accent);border-color:var(--accent);color:#fff}",
-".btn[aria-pressed='true']:hover,.btn-primary:hover{background:var(--accent-press)}",
-"main{max-width:760px;margin:0 auto;padding:24px 16px 128px}",
-".eyebrow{font:700 12px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--accent);margin:0 0 12px}",
-"h1{font-size:clamp(28px,6vw,40px);line-height:1.1;letter-spacing:-.025em;margin:0 0 12px;font-weight:800}",
-".summary{color:var(--muted);font-size:17px;margin:0 0 16px;max-width:60ch}",
-".meta{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 24px;padding:0;list-style:none}",
-".meta li{font:500 12px/1 var(--mono);border:1px solid var(--border);background:var(--surface);padding:7px 9px;border-radius:4px;color:var(--muted)}",
-".panel{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:16px;margin:0 0 16px}",
-".panel h2,.steps-head h2{font:700 12px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;margin:0 0 12px;color:var(--muted)}",
-".tools{list-style:none;margin:0;padding:0;display:grid;gap:8px}",
-".tools li{display:flex;gap:10px;align-items:flex-start}",
-".tools li::before{content:'';flex:none;width:14px;height:14px;margin-top:5px;border:1.5px solid var(--ink);border-radius:2px}",
-".safety{background:var(--warn-bg);border-color:#F1D58A;border-left:5px solid var(--warn)}",
-".safety h2{color:var(--warn)}",
-".safety ul{margin:0;padding-left:20px;color:#7C3A06;font-weight:500}",
-".safety li+li{margin-top:6px}",
-".steps-head{display:flex;justify-content:space-between;align-items:baseline;margin:28px 0 12px}",
-".steps-head h2{margin:0}",
-".count{font:500 12px/1 var(--mono);color:var(--muted)}",
-"ol.steps{list-style:none;margin:0;padding:0;display:grid;gap:14px}",
-".step{position:relative;background:var(--surface);border:1px solid var(--border);border-radius:8px;box-shadow:3px 3px 0 var(--border);overflow:hidden;transition:box-shadow 200ms ease-out}",
-".step.critical{border-left:5px solid var(--warn)}",
-".step-img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-bottom:1px solid var(--border);background:#EFECE5}",
-".step-body{display:grid;grid-template-columns:52px 1fr;gap:12px;padding:16px 16px 12px 12px}",
-".step-no{font:700 22px/1 var(--mono);color:var(--ink);letter-spacing:-.04em;padding-top:2px}",
-".step h3{margin:0 0 6px;font-size:18px;line-height:1.3;letter-spacing:-.01em}",
-".step p{margin:0;color:var(--muted)}",
-".time{font:500 11px/1 var(--mono);color:#71717A;margin-left:8px;vertical-align:middle}",
-".warn{margin-top:12px;background:var(--warn-bg);color:#7C3A06;border-radius:6px;padding:10px 12px;font-size:14.5px}",
-".warn strong{color:var(--warn)}",
-".check{margin-top:10px;display:inline-flex;align-items:center;gap:10px;cursor:pointer;font:700 13px/1 var(--mono);min-height:44px;padding-right:8px}",
-".check input{position:absolute;opacity:0;width:1px;height:1px}",
-".box{width:26px;height:26px;border:2px solid var(--ink);border-radius:4px;display:grid;place-items:center;background:var(--surface);transition:background-color 160ms ease-out}",
-".box svg{width:16px;height:16px;stroke:#fff;stroke-width:3;fill:none;opacity:0;transform:scale(.6);transition:opacity 160ms ease-out,transform 160ms ease-out}",
-".check input:focus-visible+.box{outline:3px solid var(--accent);outline-offset:2px}",
-".check input:checked+.box{background:var(--success);border-color:var(--success)}",
-".check input:checked+.box svg{opacity:1;transform:scale(1)}",
-".step.done{box-shadow:3px 3px 0 #BBD9C5}",
-".step.done h3{text-decoration:line-through;text-decoration-thickness:2px;text-decoration-color:var(--success)}",
-".runbar{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--ink);color:#fff;border-top:3px solid var(--accent)}",
-".runbar-in{max-width:760px;margin:0 auto;padding:12px 16px calc(12px + env(safe-area-inset-bottom));display:grid;grid-template-columns:1fr auto;gap:8px 16px;align-items:center}",
-".runbar .label{font:500 11px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:#D4D4D8;margin-bottom:5px}",
-".runbar .value{font:700 14px/1.2 var(--mono)}",
-".track{grid-column:1/-1;height:6px;background:#3F3F46;border-radius:3px;overflow:hidden}",
-".fill{height:100%;width:0;background:#F97316;transition:width 240ms ease-out}",
-".runbar .btn{background:transparent;color:#fff;border-color:#71717A}",
-".runbar .btn:hover{background:#27272A}",
-".runbar .btn[aria-pressed='true']{background:var(--accent);border-color:var(--accent)}",
-".sticker-wrap{margin-top:32px}",
-".sticker{position:relative;background:var(--surface);border:2px dashed var(--muted);border-radius:10px;padding:20px;display:grid;grid-template-columns:140px 1fr;gap:20px;align-items:center}",
-".sticker img{width:140px;height:140px;display:block}",
-".sticker .tag{font:700 11px/1 var(--mono);letter-spacing:.14em;color:var(--accent)}",
-".sticker h2{font-size:20px;line-height:1.2;margin:8px 0;letter-spacing:-.015em}",
-".sticker p{margin:0 0 12px;color:var(--muted);font-size:14.5px}",
-".footer{margin-top:32px;font:500 12px/1.4 var(--mono);color:var(--muted);text-align:center;overflow-wrap:anywhere}",
-"@media (min-width:640px){main{padding-top:36px}.step-body{grid-template-columns:64px 1fr;padding:20px 20px 14px}.step-no{font-size:26px}.tools{grid-template-columns:1fr 1fr}.sticker{grid-template-columns:180px 1fr}.sticker img{width:180px;height:180px}}",
-"@media (max-width:400px){.sticker{grid-template-columns:1fr}.actions .lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}",
-"@media (prefers-reduced-motion:reduce){*{transition:none!important}}",
-"@media print{@page{margin:14mm}body{background:#fff;background-image:none}.topbar,.runbar,.skip,.no-print,.check{display:none!important}main{padding:0;max-width:none}.step,.panel{box-shadow:none;break-inside:avoid}.step-img{max-height:220px}.sticker-wrap{break-inside:avoid}body.sticker-only main>*:not(.sticker-wrap){display:none!important}body.sticker-only .sticker-wrap{margin:0}}",
-].join("");
-
-const SCRIPT = [
-"(function(){",
-"var key='stepsnap:progress:'+document.documentElement.dataset.sop;",
-"var boxes=[].slice.call(document.querySelectorAll('.step input[type=checkbox]'));",
-"var fill=document.getElementById('fill');",
-"var value=document.getElementById('progress-value');",
-"var track=document.getElementById('track');",
-"function load(){try{return JSON.parse(localStorage.getItem(key)||'[]')}catch(e){return []}}",
-"function save(ids){try{localStorage.setItem(key,JSON.stringify(ids))}catch(e){}}",
-"function render(){var done=0;boxes.forEach(function(b){b.closest('.step').classList.toggle('done',b.checked);if(b.checked)done++});",
-"fill.style.width=(boxes.length?Math.round(done*100/boxes.length):0)+'%';",
-"value.textContent=(done===boxes.length&&boxes.length)?value.dataset.done:(done+' '+value.dataset.of+' '+boxes.length);",
-"track.setAttribute('aria-valuenow',String(done));}",
-"var saved=load();",
-"boxes.forEach(function(b){b.checked=saved.indexOf(b.value)!==-1;b.addEventListener('change',function(){save(boxes.filter(function(x){return x.checked}).map(function(x){return x.value}));render()})});",
-"render();",
-"document.getElementById('reset').addEventListener('click',function(){boxes.forEach(function(b){b.checked=false});save([]);render()});",
-"var runBtn=document.getElementById('run-toggle');",
-"runBtn.addEventListener('click',function(){var on=runBtn.getAttribute('aria-pressed')!=='true';runBtn.setAttribute('aria-pressed',String(on));if(on){var next=boxes.filter(function(b){return !b.checked})[0];if(next)next.closest('.step').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'})}});",
-"var sticker=document.getElementById('sticker');",
-"var stickerBtn=document.getElementById('sticker-toggle');",
-"stickerBtn.addEventListener('click',function(){var show=sticker.hidden;sticker.hidden=!show;stickerBtn.setAttribute('aria-expanded',String(show));if(show)sticker.scrollIntoView({block:'center'})});",
-"document.getElementById('print').addEventListener('click',function(){document.body.classList.remove('sticker-only');window.print()});",
-"document.getElementById('print-sticker').addEventListener('click',function(){document.body.classList.add('sticker-only');window.print()});",
-"window.addEventListener('afterprint',function(){document.body.classList.remove('sticker-only')});",
-"})();",
-].join("");
-function formatTimestamp(sec: number): string {
-  const m = Math.floor(sec / 60);
-  const s = Math.floor(sec % 60);
-  return String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+function renderStep(step: SopStep, total: number, isBg: boolean, index: number): string {
+  const cues: string[] = [];
+  if (step.whereToTap) {
+    cues.push('<div class="cue"><span class="cue-k">' + (isBg ? "Къде натискаш:" : "Where to tap:") + "</span><span>" + escapeHtml(step.whereToTap) + "</span></div>");
+  }
+  if (step.whenToTap) {
+    cues.push('<div class="cue"><span class="cue-k">' + (isBg ? "Кога:" : "When:") + "</span><span>" + escapeHtml(step.whenToTap) + "</span></div>");
+  }
+  if (step.whatToSay) {
+    cues.push('<div class="cue cue-say"><span class="cue-k">' + (isBg ? "Какво казваш:" : "What to say:") + "</span><span>" + escapeHtml(step.whatToSay) + "</span></div>");
+  }
+  return (
+    '<article class="step-card" data-step-idx="' + index + '" data-step-id="' + escapeHtml(step.id) + '" data-done="false">' +
+    '<div class="step-top"><span class="step-num">' + (isBg ? "Стъпка " + step.order + " от " + total : "Step " + step.order + " of " + total) + '</span>' +
+    '<button type="button" class="check-btn" data-toggle-done aria-pressed="false">' + ICON.check + "<span>" + (isBg ? "Готово" : "Done") + "</span></button></div>" +
+    (step.imageUrl
+      ? '<div class="photo-wrap"><img src="' + escapeHtml(step.imageUrl) + '" alt="' + escapeHtml(step.title) + '" loading="lazy"><span class="tap-badge">' + step.order + "</span></div>"
+      : "") +
+    '<h2 class="step-title">' + escapeHtml(step.title) + "</h2>" +
+    '<p class="step-inst">' + escapeHtml(step.instruction) + "</p>" +
+    (cues.length ? '<div class="cues">' + cues.join("") + "</div>" : "") +
+    (step.warningText
+      ? '<div class="warn-pill">' + ICON.alert + "<span>" + escapeHtml(step.warningText) + "</span></div>"
+      : "") +
+    "</article>"
+  );
 }
 
 export function renderViewer(sop: SopDetail, shareLink: string): string {
-  const t = LABELS[sop.language.slice(0, 2)] ?? LABELS.en!;
-  const e = escapeHtml;
-  const sopPath = "/api/v1/sops/" + encodeURIComponent(sop.id);
-
-  const tools = sop.toolsRequired.length
-    ? '<section class="panel" aria-labelledby="tools-h"><h2 id="tools-h">' + e(t.tools) + '</h2><ul class="tools">' +
-      sop.toolsRequired.map((x) => "<li><span>" + e(x) + "</span></li>").join("") +
-      "</ul></section>"
-    : "";
-
-  const safety = sop.safetyWarnings.length
-    ? '<section class="panel safety" aria-labelledby="safety-h"><h2 id="safety-h">⚠ ' + e(t.safety) + "</h2><ul>" +
-      sop.safetyWarnings.map((x) => "<li>" + e(x) + "</li>").join("") +
-      "</ul></section>"
-    : "";
-
-  const steps = sop.steps
-    .map((s) => {
-      const no = String(s.order).padStart(2, "0");
-      const img =
-        s.imageUrl && /^\/uploads\/[A-Za-z0-9._-]+$/.test(s.imageUrl)
-          ? '<img class="step-img" src="' + e(s.imageUrl) + '" alt="' + e(no + " · " + s.title) + '" loading="lazy" decoding="async">'
-          : "";
-      const warn = s.warningText ? '<div class="warn"><strong>' + e(t.caution) + ":</strong> " + e(s.warningText) + "</div>" : "";
-      return (
-        '<li class="step' + (s.isSafetyCritical ? " critical" : "") + '" id="' + e(s.id) + '">' + img +
-        '<div class="step-body"><div class="step-no" aria-hidden="true">' + no + "</div><div>" +
-        "<h3>" + e(s.title) + '<span class="time">' + formatTimestamp(s.timestampSec) + "</span></h3>" +
-        "<p>" + e(s.instruction) + "</p>" + warn +
-        '<label class="check"><input type="checkbox" value="' + e(s.id) + '" aria-label="' + e(no + " · " + s.title) + '"><span class="box" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span aria-hidden="true">' + no + "</span></label>" +
-        "</div></div></li>"
-      );
-    })
-    .join("");
+  const isBg = sop.language.toLowerCase().startsWith("bg");
+  const total = Math.max(1, sop.steps.length);
+  const safeLink = JSON.stringify(shareLink).replace(/</g, "\\u003c");
+  const script = [
+    "(function(){",
+    "var shareUrl=" + safeLink + ";",
+    "var cards=Array.prototype.slice.call(document.querySelectorAll('.step-card'));",
+    "var fill=document.getElementById('progress-fill'),label=document.getElementById('progress-label');",
+    "var modeOne=document.getElementById('mode-one'),modeAll=document.getElementById('mode-all');",
+    "var singleNav=document.getElementById('single-nav'),prevBtn=document.getElementById('prev-step'),nextBtn=document.getElementById('next-step');",
+    "var isBg=" + (isBg ? "true" : "false") + ",singleMode=false,idx=0;",
+    "function updateProgress(){var done=cards.filter(function(c){return c.getAttribute('data-done')==='true';}).length;var pct=Math.round((done/Math.max(1,cards.length))*100);if(fill)fill.style.width=pct+'%';if(label)label.textContent=done+' / '+cards.length+(isBg?' готови':' done');}",
+    "function applyMode(){cards.forEach(function(c,i){c.hidden=singleMode&&i!==idx;});if(singleNav)singleNav.hidden=!singleMode;if(modeOne)modeOne.setAttribute('aria-pressed',singleMode?'true':'false');if(modeAll)modeAll.setAttribute('aria-pressed',singleMode?'false':'true');if(prevBtn)prevBtn.disabled=idx===0;if(nextBtn)nextBtn.disabled=idx>=cards.length-1;}",
+    "if(modeOne)modeOne.addEventListener('click',function(){singleMode=true;applyMode();});",
+    "if(modeAll)modeAll.addEventListener('click',function(){singleMode=false;applyMode();});",
+    "if(prevBtn)prevBtn.addEventListener('click',function(){if(idx>0){idx--;applyMode();window.scrollTo({top:0,behavior:'smooth'});}});",
+    "if(nextBtn)nextBtn.addEventListener('click',function(){if(idx<cards.length-1){idx++;applyMode();window.scrollTo({top:0,behavior:'smooth'});}});",
+    "cards.forEach(function(card){var btn=card.querySelector('[data-toggle-done]');if(!btn)return;btn.addEventListener('click',function(){var next=card.getAttribute('data-done')!=='true';card.setAttribute('data-done',next?'true':'false');btn.setAttribute('aria-pressed',next?'true':'false');updateProgress();});});",
+    "var shareBtn=document.getElementById('share-btn');if(shareBtn)shareBtn.addEventListener('click',function(){var span=shareBtn.querySelector('span');var orig=span.textContent;if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(shareUrl).then(function(){span.textContent=isBg?'Копирано':'Copied';setTimeout(function(){span.textContent=orig;},2000);}).catch(function(){});}});",
+    "updateProgress();applyMode();",
+    "})();",
+  ].join("");
 
   return (
-    '<!doctype html><html lang="' + e(sop.language.slice(0, 5)) + '" data-sop="' + e(sop.id) + '"><head><meta charset="utf-8">' +
-    '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">' +
-    '<meta name="robots" content="noindex"><meta name="theme-color" content="#F7F5F0">' +
-    "<title>" + e(sop.title) + " · StepSnap</title>" +
-    '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>' +
-    '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">' +
-    "<style>" + CSS + "</style></head><body>" +
-    '<a class="skip" href="#content">' + e(t.skip) + "</a>" +
-    '<header class="topbar"><div class="topbar-in"><a class="brand" href="/s/' + e(sop.shareToken) + '"><span class="brand-mark" aria-hidden="true">SS</span>StepSnap</a>' +
-    '<div class="actions">' +
-    '<button class="btn" id="sticker-toggle" type="button" aria-expanded="false" aria-controls="sticker"><span class="lbl">' + e(t.sticker) + '</span><span aria-hidden="true">▦</span></button>' +
-    '<button class="btn" id="print" type="button"><span class="lbl">' + e(t.print) + '</span><span aria-hidden="true">⎙</span></button>' +
-    "</div></div></header>" +
-    '<main id="content">' +
-    '<p class="eyebrow">' + e(sop.folder) + "</p>" +
-    "<h1>" + e(sop.title) + "</h1>" +
-    (sop.summary ? '<p class="summary">' + e(sop.summary) + "</p>" : "") +
-    '<ul class="meta"><li>' + sop.steps.length + " " + e(t.steps.toLocaleLowerCase(sop.language)) + "</li><li>≈ " + sop.estimatedMinutes + " " + e(t.minutes) +
-    "</li><li>" + e(sop.language.toUpperCase()) + "</li><li>SOP/" + e(sop.shareToken) + "</li></ul>" +
-    safety + tools +
-    '<div class="steps-head"><h2>' + e(t.steps) + '</h2><span class="count">' + String(sop.steps.length).padStart(2, "0") + "</span></div>" +
-    '<ol class="steps">' + steps + "</ol>" +
-    '<section class="sticker-wrap" id="sticker" hidden aria-label="' + e(t.sticker) + '"><div class="sticker">' +
-    '<img src="' + sopPath + '/qr.svg" alt="QR: ' + e(shareLink) + '" width="180" height="180">' +
-    '<div><div class="tag">STEPSNAP · ' + e(t.sticker.toLocaleUpperCase(sop.language)) + "</div><h2>" + e(sop.title) + "</h2><p>" + e(t.stickerHint) + "</p>" +
-    '<div class="actions no-print"><a class="btn" href="' + sopPath + '/qr.png" download="stepsnap-' + e(sop.shareToken) + '-qr.png">' + e(t.downloadQr) + "</a>" +
-    '<button class="btn btn-primary" id="print-sticker" type="button">' + e(t.print) + "</button></div></div></div></section>" +
-    '<p class="footer">StepSnap · ' + e(shareLink) + "</p>" +
-    "</main>" +
-    '<div class="runbar" role="region" aria-label="' + e(t.progress) + '"><div class="runbar-in">' +
-    '<div><div class="label">' + e(t.progress) + '</div><div class="value" id="progress-value" data-of="' + e(t.of) + '" data-done="' + e(t.done) + '" aria-live="polite"></div></div>' +
-    '<div class="actions"><button class="btn" id="run-toggle" type="button" aria-pressed="false">' + e(t.runMode) + '</button><button class="btn" id="reset" type="button">' + e(t.reset) + "</button></div>" +
-    '<div class="track" id="track" role="progressbar" aria-valuemin="0" aria-valuemax="' + sop.steps.length + '" aria-valuenow="0" aria-label="' + e(t.progress) + '"><div class="fill" id="fill"></div></div>' +
-    "</div></div>" +
-    "<script>" + SCRIPT + "<\/script></body></html>"
+    '<!doctype html><html lang="' + escapeHtml(sop.language) + '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    "<title>" + escapeHtml(sop.title) + " — StepSnap</title>" +
+    '<meta name="description" content="' + escapeHtml(sop.summary) + '">' +
+    FONTS + "<style>" + CSS + "</style></head><body>" +
+    '<main class="shell">' +
+    '<header class="topbar">' +
+    '<a class="brand" href="/' + (isBg ? "?lang=bg" : "") + '"><span class="brand-dot">SS</span><span>StepSnap</span></a>' +
+    '<div class="seg" role="group" aria-label="' + (isBg ? "Изглед" : "View mode") + '">' +
+    '<button type="button" id="mode-one" aria-pressed="false">' + (isBg ? "1 стъпка" : "1 step") + "</button>" +
+    '<button type="button" id="mode-all" aria-pressed="true">' + (isBg ? "Всички стъпки" : "All steps") + "</button>" +
+    "</div></header>" +
+    '<section class="hero">' +
+    '<div class="meta-row">' +
+    '<span class="pill pill-accent">' + escapeHtml(sop.folder) + "</span>" +
+    '<span class="pill">' + total + (isBg ? " стъпки" : " steps") + "</span>" +
+    '<span class="pill">~' + sop.estimatedMinutes + (isBg ? " мин" : " min") + "</span>" +
+    "</div>" +
+    "<h1>" + escapeHtml(sop.title) + "</h1>" +
+    (sop.summary ? '<p class="summary">' + escapeHtml(sop.summary) + "</p>" : "") +
+    '<div class="progress-wrap"><div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div><span class="progress-label" id="progress-label">0 / ' + total + (isBg ? " готови" : " done") + "</span></div>" +
+    "</section>" +
+    (sop.toolsRequired.length || sop.safetyWarnings.length
+      ? '<section class="info-strip">' +
+        (sop.toolsRequired.length
+          ? '<div><p class="info-label">' + (isBg ? "Какво ти трябва" : "Tools required") + '</p><div class="chips">' + sop.toolsRequired.map((t) => '<span class="chip">' + escapeHtml(t) + "</span>").join("") + "</div></div>"
+          : "") +
+        (sop.safetyWarnings.length
+          ? '<div><p class="info-label">' + (isBg ? "Важно за безопасност" : "Safety notes") + '</p><ul class="warn-list">' + sop.safetyWarnings.map((w) => "<li>" + escapeHtml(w) + "</li>").join("") + "</ul></div>"
+          : "") +
+        "</section>"
+      : "") +
+    '<section class="steps">' + sop.steps.map((s, i) => renderStep(s, total, isBg, i)).join("") + "</section>" +
+    '<nav class="single-nav" id="single-nav" hidden><button type="button" class="btn-back" id="prev-step">' + ICON.arrowLeft + "<span>" + (isBg ? "Назад" : "Back") + '</span></button><button type="button" class="btn-next" id="next-step"><span>' + (isBg ? "Напред" : "Next") + "</span>" + ICON.arrowRight + "</button></nav>" +
+    '<footer class="foot"><span>StepSnap</span><button type="button" class="share-btn" id="share-btn">' + ICON.share + "<span>" + (isBg ? "Копирай линка" : "Copy link") + "</span></button></footer>" +
+    "</main><script>" + script + "</script></body></html>"
   );
 }
 
 export function renderNotFound(): string {
   return (
-    '<!doctype html><html lang="bg"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ръководството не е намерено · StepSnap</title>' +
-    '<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#F7F5F0;color:#18181B;font:16px/1.5 "Plus Jakarta Sans",sans-serif}main{max-width:420px;padding:24px;border-top:4px solid #D94E1F}h1{font-size:28px;margin:0 0 8px}p{color:#52525B;margin:0}</style></head>' +
-    "<body><main><h1>Ръководството не е намерено</h1><p>Линкът е невалиден или ръководството е изтрито.</p><p lang=\"en\">The link is invalid or the guide was deleted.</p></main></body></html>"
+    '<!doctype html><html lang="bg"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Не е намерено — StepSnap</title>' +
+    FONTS + "<style>" + CSS + "</style></head><body>" +
+    '<main class="shell" style="text-align:center;padding-top:80px"><h1>Страницата не е намерена</h1><p class="summary" style="margin:12px auto 24px">Линкът може да е стар или изтрит.</p><a class="btn-next" href="/?lang=bg" style="text-decoration:none">Към началото</a></main></body></html>'
   );
 }

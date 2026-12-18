@@ -10,6 +10,9 @@ export interface SopStep {
   imageUrl: string | null;
   isSafetyCritical: boolean;
   warningText: string | null;
+  whereToTap?: string | null;
+  whenToTap?: string | null;
+  whatToSay?: string | null;
 }
 
 export interface Sop {
