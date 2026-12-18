@@ -114,6 +114,7 @@ export function renderLanding(
   const l = s.landing;
   const c = CATALOG_STRINGS[lang];
   const customGuides = guides.filter((g) => !g.isBuiltIn);
+  const langCountLabel = lang === "bg" ? "5 езика" : lang === "es" ? "5 idiomas" : lang === "it" ? "5 lingue" : lang === "fr" ? "5 langues" : "5 languages";
 
   const courseCards = courses
     .map(
@@ -245,7 +246,7 @@ export function renderLanding(
     '">' +
     escapeHtml(c.chooseCardTitle) +
     "</a></div></div>" +
-    '<div class="hero-stage"><div class="stage-top"><span class="stage-step">ChatGPT · Gemini · Claude · Grok</span><span class="card-pill" style="white-space:nowrap">" + (lang === "bg" ? "5 езика" : lang === "es" ? "5 idiomas" : lang === "it" ? "5 lingue" : lang === "fr" ? "5 langues" : "5 languages") + "</span></div><div class="stage-bar"><div class="stage-bar-fill"></div></div><div class="stage-phone">' +
+    '<div class="hero-stage"><div class="stage-top"><span class="stage-step">ChatGPT · Gemini · Claude · Grok</span><span class="card-pill" style="white-space:nowrap">' + escapeHtml(langCountLabel) + '</span></div><div class="stage-bar"><div class="stage-bar-fill"></div></div><div class="stage-phone">' +
     heroPhoneSvg() +
     '</div><p class="stage-caption">' +
     escapeHtml(c.coursesLead) +
