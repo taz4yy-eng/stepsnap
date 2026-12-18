@@ -22,8 +22,8 @@ const ICON = {
 };
 
 const GUIDE_CSS = [
-  ".shell{max-width:680px;margin:0 auto;padding:22px 16px 64px}",
-  ".hero{margin-bottom:20px}",
+  ".shell{max-width:680px;margin:0 auto;padding:16px 16px 64px}",
+  ".hero{margin-bottom:14px}",
   ".badge-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}",
   ".guide-pill{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--mint-ink);background:var(--mint-wash);padding:6px 12px;border-radius:999px}",
   ".guide-pill-dot{width:7px;height:7px;border-radius:999px;background:var(--mint)}",
@@ -31,10 +31,10 @@ const GUIDE_CSS = [
   ".share-btn:hover{background:var(--elevated);border-color:var(--accent)}",
   "h1{margin:0 0 10px;font-size:clamp(25px,5.2vw,34px);line-height:1.14;font-weight:800;letter-spacing:-.03em}",
   ".subtitle{margin:0;font-size:16px;line-height:1.56;color:var(--muted)}",
-  ".note-card{margin-top:14px;padding:14px 16px;border-radius:18px;background:var(--accent-wash);border:1px solid color-mix(in srgb,var(--accent) 28%,transparent);font-size:14.5px;line-height:1.55;color:var(--ink);font-weight:600}",
-  ".can-do{margin-top:12px;padding:14px 16px;border-radius:18px;background:var(--surface);border:1px solid var(--hairline);font-size:14.5px;line-height:1.55;color:var(--muted)}",
+  ".note-card{margin-top:10px;padding:11px 14px;border-radius:16px;background:var(--accent-wash);border:1px solid color-mix(in srgb,var(--accent) 28%,transparent);font-size:14px;line-height:1.48;color:var(--ink);font-weight:600}",
+  ".can-do{margin-top:10px;padding:11px 14px;border-radius:16px;background:var(--surface);border:1px solid var(--hairline);font-size:13.5px;line-height:1.48;color:var(--muted)}",
   ".can-do strong{display:block;font-size:11.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--mint-ink);margin-bottom:4px}",
-  ".progress-wrap{display:flex;align-items:center;gap:12px;margin:20px 0 18px}",
+  ".progress-wrap{display:flex;align-items:center;gap:12px;margin:14px 0 14px}",
   ".progress-label{font-size:13.5px;font-weight:800;color:var(--ink);white-space:nowrap}",
   ".progress-track{flex:1;height:6px;border-radius:999px;background:var(--elevated);overflow:hidden}",
   ".progress-fill{height:100%;border-radius:999px;background:var(--mint);transition:width .24s ease-out}",

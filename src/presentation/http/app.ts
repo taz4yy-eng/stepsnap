@@ -195,6 +195,10 @@ export function createApp(service: SopService, config: Config, guides: AiGuideSe
 
   app.use("/api/v1", api);
 
+  app.get("/favicon.ico", (_req, res) => {
+    res.status(204).end();
+  });
+
   app.get("/uploads/:filename", (req, res, next) => {
     const filename = String(req.params.filename);
     const ext = path.extname(filename).toLowerCase();
