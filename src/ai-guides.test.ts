@@ -110,13 +110,38 @@ describe("AI guides, multilingual flagship UI & free AI", () => {
     }
   });
 
-  it("returns Bulgarian built-in guides by default and localizes them into en, es, it, fr", async () => {
+  it("returns 16 Bulgarian built-in guides across 4 assistants and localizes all of them into en, es, it, fr", async () => {
     const defRes = await fetch(url + "/api/v1/ai-guides");
     assert.equal(defRes.status, 200);
-    const defData = (await defRes.json()) as { guides: Array<{ id: string; language: string; title: string; steps: Array<{ tapZone: string }> }> };
-    assert.equal(defData.guides.length, 4);
+    const defData = (await defRes.json()) as {
+      guides: Array<{
+        id: string;
+        shareToken: string;
+        assistant: string;
+        courseOrder: number;
+        lessonOrder: number;
+        language: string;
+        title: string;
+        steps: Array<{ tapZone: string }>;
+      }>;
+    };
+    assert.equal(defData.guides.length, 16);
     assert.equal(defData.guides[0]!.language, "bg");
+    assert.equal(defData.guides[0]!.assistant, "chatgpt");
+    assert.equal(defData.guides[0]!.courseOrder, 1);
+    assert.equal(defData.guides[0]!.lessonOrder, 1);
     assert.match(defData.guides[0]!.title, /Първи стъпки с ChatGPT/);
+
+    // Old share tokens remain attached to ChatGPT
+    for (const tok of ["glasbezpisan", "snimkalekars", "pismoilipozd", "proveriizmam"]) {
+      const g = defData.guides.find((item) => item.shareToken === tok);
+      assert.ok(g, "Missing preserved shareToken " + tok);
+      assert.equal(g!.assistant, "chatgpt");
+    }
+
+    for (const g of defData.guides) {
+      assert.ok(g.steps.length >= 4 && g.steps.length <= 6, "Expected 4-6 steps for " + g.id);
+    }
 
     const expected: Record<string, RegExp> = {
       en: /First steps with ChatGPT/,
@@ -128,10 +153,40 @@ describe("AI guides, multilingual flagship UI & free AI", () => {
       const r = await fetch(url + "/api/v1/ai-guides?lang=" + lang);
       assert.equal(r.status, 200);
       const d = (await r.json()) as { guides: Array<{ language: string; title: string; steps: Array<{ title: string }> }> };
-      assert.equal(d.guides.length, 4);
+      assert.equal(d.guides.length, 16);
       assert.equal(d.guides[0]!.language, lang);
       assert.match(d.guides[0]!.title, pattern);
-      assert.equal(d.guides[0]!.steps.length, 3);
+      assert.equal(d.guides[0]!.steps.length, 5);
+    }
+  });
+
+  it("exposes /api/v1/ai-courses and /api/v1/ai-phrases in all 5 languages", async () => {
+    for (const lang of ["bg", "en", "es", "it", "fr"]) {
+      const cRes = await fetch(url + "/api/v1/ai-courses?lang=" + lang);
+      assert.equal(cRes.status, 200);
+      const cData = (await cRes.json()) as {
+        courses: Array<{ assistant: string; lessonCount: number; lessons: Array<{ shareToken: string; stepCount: number }> }>;
+      };
+      assert.deepEqual(
+        cData.courses.map((c) => c.assistant),
+        ["chatgpt", "gemini", "claude", "grok"],
+      );
+      for (const course of cData.courses) {
+        assert.equal(course.lessonCount, 4);
+        assert.equal(course.lessons.length, 4);
+        for (const l of course.lessons) assert.equal(l.stepCount, 5);
+      }
+
+      const pRes = await fetch(url + "/api/v1/ai-phrases?lang=" + lang);
+      assert.equal(pRes.status, 200);
+      const pData = (await pRes.json()) as { groups: Array<{ id: string; phrases: Array<{ id: string; text: string }> }> };
+      assert.deepEqual(
+        pData.groups.map((g) => g.id),
+        ["medicine", "bill", "letter", "scam", "simpler"],
+      );
+      for (const grp of pData.groups) {
+        assert.ok(grp.phrases.length >= 3);
+      }
     }
   });
 
@@ -196,7 +251,7 @@ describe("AI guides, multilingual flagship UI & free AI", () => {
   });
 
   it("renders dark flagship theme, tutorial modal, and 5-lang switcher across all pages without old beige/orange", async () => {
-    const pages = ["/", "/?lang=en", "/g/glasbezpisan", "/g/glasbezpisan?lang=fr", "/privacy?lang=es", "/terms?lang=it"];
+    const pages = ["/", "/?lang=en", "/learn/chatgpt", "/learn/gemini?lang=en", "/learn/claude?lang=es", "/learn/grok?lang=fr", "/choose", "/phrases?lang=it", "/g/glasbezpisan", "/g/geminipirvi1?lang=fr", "/privacy?lang=es", "/terms?lang=it"];
     for (const p of pages) {
       const res = await fetch(url + p);
       assert.equal(res.status, 200, "Expected 200 for " + p);
@@ -228,5 +283,7 @@ describe("AI guides, multilingual flagship UI & free AI", () => {
     assert.ok(!sopHtml.includes("#F6F4EF"));
     assert.ok(!sopHtml.includes("#D94E1F"));
     assert.ok(sopHtml.includes("lang-select"));
+    assert.equal((await fetch(url + "/learn/unknown")).status, 404);
+    assert.ok(homeHtml.includes("OpenAI, Google, Anthropic"));
   });
 });

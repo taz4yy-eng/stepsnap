@@ -2,17 +2,23 @@ import { randomBytes } from "node:crypto";
 import {
   AI_GUIDE_TAP_ZONES,
   BuiltInGuideError,
+  COURSE_ASSISTANTS,
   NotFoundError,
+  type AiCourseLessonSummary,
+  type AiCourseSummary,
   type AiGuide,
   type AiGuideStep,
   type AiGuideTapZone,
   type AiGuideView,
+  type AiPhraseGroup,
+  type CourseAssistant,
   type CreateAiGuideInput,
   type PracticeInput,
   type PracticeResult,
   type TutorMode,
 } from "../domain/ai-guide.js";
 import { newShareToken } from "../infrastructure/ids.js";
+import { getCourseMetas, getPhraseGroups } from "../infrastructure/seed/ai-courses-data.js";
 import { localizeBuiltInGuide } from "../infrastructure/seed/ai-guide-translations.js";
 import type { AiGuideRepository, AiGuideTutor, PracticeContext } from "./ai-guide-ports.js";
 
@@ -52,8 +58,52 @@ export class AiGuideService {
     if (!normalized) {
       return this.repo.list().map((guide) => this.toView(guide));
     }
-    // Localize built-in guides into requested language; keep custom user guides in their original language.
     return this.repo.list().map((guide) => this.toView(localizeBuiltInGuide(guide, normalized)));
+  }
+
+  listCourses(language?: string): AiCourseSummary[] {
+    const allGuides = this.list(language);
+    const metas = getCourseMetas(language);
+    return metas.map((meta) => {
+      const courseGuides = allGuides
+        .filter((g) => g.isBuiltIn && g.assistant === meta.assistant)
+        .sort((a, b) => a.lessonOrder - b.lessonOrder);
+      const lessons: AiCourseLessonSummary[] = courseGuides.map((g) => ({
+        id: g.id,
+        shareToken: g.shareToken,
+        shareUrl: g.shareUrl,
+        title: g.title,
+        subtitle: g.subtitle,
+        category: g.category,
+        difficulty: g.difficulty,
+        estimatedMinutes: g.estimatedMinutes,
+        stepCount: g.steps.length,
+        lessonOrder: g.lessonOrder,
+      }));
+      const totalMinutes = lessons.reduce((sum, l) => sum + l.estimatedMinutes, 0);
+      return {
+        assistant: meta.assistant,
+        name: meta.name,
+        tagline: meta.tagline,
+        bestFor: meta.bestFor,
+        description: meta.description,
+        courseOrder: meta.courseOrder,
+        lessonCount: lessons.length,
+        totalMinutes,
+        lessons,
+      };
+    });
+  }
+
+  getCourse(assistant: string, language?: string): AiCourseSummary | null {
+    const normalized = assistant.trim().toLowerCase();
+    if (!(COURSE_ASSISTANTS as readonly string[]).includes(normalized)) return null;
+    const courses = this.listCourses(language);
+    return courses.find((c) => c.assistant === (normalized as CourseAssistant)) ?? null;
+  }
+
+  listPhrases(language?: string): AiPhraseGroup[] {
+    return getPhraseGroups(language);
   }
 
   get(id: string, language?: string): AiGuideView {
@@ -98,6 +148,9 @@ export class AiGuideService {
       createdBy: input.createdBy.trim() || (language.startsWith("bg") ? "От близък" : "From family"),
       personalNote,
       whatAiCanDo,
+      assistant: input.assistant ?? "general",
+      courseOrder: 99,
+      lessonOrder: 0,
       steps,
       createdAt: now,
       updatedAt: now,

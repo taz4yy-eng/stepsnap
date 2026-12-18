@@ -1,10 +1,12 @@
 import { DatabaseSync } from "node:sqlite";
 import type { AiGuideRepository } from "../../application/ai-guide-ports.js";
 import {
+  AI_GUIDE_ASSISTANTS,
   AI_GUIDE_CATEGORIES,
   AI_GUIDE_DIFFICULTIES,
   AI_GUIDE_TAP_ZONES,
   type AiGuide,
+  type AiGuideAssistant,
   type AiGuideCategory,
   type AiGuideDifficulty,
   type AiGuideStep,
@@ -24,6 +26,9 @@ interface AiGuideRow {
   created_by: string;
   personal_note: string | null;
   what_ai_can_do: string | null;
+  assistant: string | null;
+  course_order: number | null;
+  lesson_order: number | null;
   steps_json: string;
   created_at: string;
   updated_at: string;
@@ -41,6 +46,12 @@ function toTapZone(value: unknown): AiGuideTapZone {
   return typeof value === "string" && (AI_GUIDE_TAP_ZONES as readonly string[]).includes(value)
     ? (value as AiGuideTapZone)
     : "none";
+}
+
+function toAssistant(value: unknown): AiGuideAssistant {
+  return typeof value === "string" && (AI_GUIDE_ASSISTANTS as readonly string[]).includes(value)
+    ? (value as AiGuideAssistant)
+    : "general";
 }
 
 function normalizeSteps(raw: AiGuideStep[]): AiGuideStep[] {
@@ -71,6 +82,9 @@ function rowToGuide(row: AiGuideRow): AiGuide {
     createdBy: row.created_by,
     personalNote: row.personal_note ?? null,
     whatAiCanDo: row.what_ai_can_do ?? null,
+    assistant: toAssistant(row.assistant),
+    courseOrder: Number(row.course_order ?? 99),
+    lessonOrder: Number(row.lesson_order ?? 0),
     steps: normalizeSteps(JSON.parse(row.steps_json) as AiGuideStep[]),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -97,6 +111,9 @@ export class SqliteAiGuideRepository implements AiGuideRepository {
         created_by TEXT NOT NULL,
         personal_note TEXT,
         what_ai_can_do TEXT,
+        assistant TEXT NOT NULL DEFAULT 'general',
+        course_order INTEGER NOT NULL DEFAULT 99,
+        lesson_order INTEGER NOT NULL DEFAULT 0,
         steps_json TEXT NOT NULL,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
@@ -115,10 +132,19 @@ export class SqliteAiGuideRepository implements AiGuideRepository {
     if (!names.has("what_ai_can_do")) {
       this.db.exec("ALTER TABLE ai_guides ADD COLUMN what_ai_can_do TEXT");
     }
+    if (!names.has("assistant")) {
+      this.db.exec("ALTER TABLE ai_guides ADD COLUMN assistant TEXT NOT NULL DEFAULT 'general'");
+    }
+    if (!names.has("course_order")) {
+      this.db.exec("ALTER TABLE ai_guides ADD COLUMN course_order INTEGER NOT NULL DEFAULT 99");
+    }
+    if (!names.has("lesson_order")) {
+      this.db.exec("ALTER TABLE ai_guides ADD COLUMN lesson_order INTEGER NOT NULL DEFAULT 0");
+    }
   }
 
   list(language?: string): AiGuide[] {
-    const order = " ORDER BY is_built_in ASC, created_at DESC";
+    const order = " ORDER BY is_built_in DESC, course_order ASC, lesson_order ASC, created_at DESC";
     const rows = language
       ? this.db.prepare("SELECT * FROM ai_guides WHERE language = ?" + order).all(language)
       : this.db.prepare("SELECT * FROM ai_guides" + order).all();
@@ -143,7 +169,8 @@ export class SqliteAiGuideRepository implements AiGuideRepository {
   insert(guide: AiGuide): void {
     this.db
       .prepare(`INSERT INTO ai_guides (id, share_token, title, subtitle, category, difficulty, estimated_minutes, language,
-        is_built_in, created_by, personal_note, what_ai_can_do, steps_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        is_built_in, created_by, personal_note, what_ai_can_do, assistant, course_order, lesson_order, steps_json, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(
         guide.id,
         guide.shareToken,
@@ -157,6 +184,9 @@ export class SqliteAiGuideRepository implements AiGuideRepository {
         guide.createdBy,
         guide.personalNote ?? null,
         guide.whatAiCanDo ?? null,
+        guide.assistant,
+        guide.courseOrder,
+        guide.lessonOrder,
         JSON.stringify(guide.steps),
         guide.createdAt,
         guide.updatedAt,
@@ -166,8 +196,8 @@ export class SqliteAiGuideRepository implements AiGuideRepository {
   upsertBuiltIn(guide: AiGuide): void {
     this.db
       .prepare(`INSERT INTO ai_guides (id, share_token, title, subtitle, category, difficulty, estimated_minutes, language,
-        is_built_in, created_by, personal_note, what_ai_can_do, steps_json, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)
+        is_built_in, created_by, personal_note, what_ai_can_do, assistant, course_order, lesson_order, steps_json, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
           share_token = excluded.share_token,
           title = excluded.title,
@@ -180,6 +210,9 @@ export class SqliteAiGuideRepository implements AiGuideRepository {
           created_by = excluded.created_by,
           personal_note = excluded.personal_note,
           what_ai_can_do = excluded.what_ai_can_do,
+          assistant = excluded.assistant,
+          course_order = excluded.course_order,
+          lesson_order = excluded.lesson_order,
           steps_json = excluded.steps_json,
           updated_at = excluded.updated_at`)
       .run(
@@ -194,6 +227,9 @@ export class SqliteAiGuideRepository implements AiGuideRepository {
         guide.createdBy,
         guide.personalNote ?? null,
         guide.whatAiCanDo ?? null,
+        guide.assistant,
+        guide.courseOrder,
+        guide.lessonOrder,
         JSON.stringify(guide.steps),
         guide.createdAt,
         guide.updatedAt,
@@ -201,7 +237,7 @@ export class SqliteAiGuideRepository implements AiGuideRepository {
   }
 
   delete(id: string): boolean {
-    const result = this.db.prepare("DELETE FROM ai_guides WHERE id = ?").run(id);
+    const result = this.db.prepare("DELETE FROM ai_guides WHERE id = ? AND is_built_in = 0").run(id);
     return Number(result.changes) > 0;
   }
 

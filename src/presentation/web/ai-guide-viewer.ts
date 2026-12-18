@@ -1,4 +1,5 @@
 import type { AiGuideStep, AiGuideTapZone, AiGuideView } from "../../domain/ai-guide.js";
+import { CATALOG_STRINGS } from "./catalog-i18n.js";
 import { LANG_LABELS, UI_STRINGS, fmt, resolveUiLang, type UiLang } from "./i18n.js";
 import {
   FONTS,
@@ -6,6 +7,7 @@ import {
   THEME_ICONS,
   chromeClientScript,
   escapeHtml,
+  langHref,
   renderTopbar,
   renderTutorialModal,
   safeJson,
@@ -187,6 +189,7 @@ function renderStepHtml(step: AiGuideStep, lang: UiLang): string {
     '<div class="stage-box" id="stage-box">' +
     stage +
     (step.buttonHint ? '<span class="stage-hint">' + escapeHtml(step.buttonHint) + "</span>" : "") +
+    '<p class="icon-note">' + escapeHtml(CATALOG_STRINGS[lang].lesson.iconNote) + "</p>" +
     "</div>" +
     '<h2 class="step-title" id="step-title">' +
     escapeHtml(step.title) +
@@ -210,7 +213,17 @@ function renderStepHtml(step: AiGuideStep, lang: UiLang): string {
   );
 }
 
-export function renderAiGuide(guide: AiGuideView, langInput?: UiLang): string {
+export interface GuideCourseContext {
+  courseName: string;
+  courseHref: string;
+  nextLessonHref?: string;
+}
+
+export function renderAiGuide(
+  guide: AiGuideView,
+  langInput?: UiLang,
+  courseContext?: GuideCourseContext,
+): string {
   const lang = langInput ?? resolveUiLang(guide.language, "bg");
   const s = UI_STRINGS[lang];
   const g = s.guide;
@@ -218,8 +231,10 @@ export function renderAiGuide(guide: AiGuideView, langInput?: UiLang): string {
   const firstStep = guide.steps[0];
   const pct = Math.round((1 / total) * 100);
 
+  const c = CATALOG_STRINGS[lang];
   const clientData = {
     guideId: guide.id,
+    shareToken: guide.shareToken,
     lang,
     bcp47: LANG_LABELS[lang].bcp47,
     shareUrl: guide.shareUrl + "?lang=" + lang,
@@ -297,7 +312,7 @@ export function renderAiGuide(guide: AiGuideView, langInput?: UiLang): string {
     "}" +
     "if(D.steps[0])bindStepActions(D.steps[0]);" +
     "btnBack.addEventListener('click',function(){if(idx>0){idx-=1;renderStep();}});" +
-    "btnNext.addEventListener('click',function(){if(idx<D.steps.length-1){idx+=1;renderStep();}else{stopSpeak();card.hidden=true;navBar.hidden=true;doneCard.hidden=false;pFill.style.width='100%';}});" +
+    "function markDone(){try{var raw=JSON.parse(localStorage.getItem('stepsnap-done-lessons')||'[]');var list=Array.isArray(raw)?raw:[];if(list.indexOf(D.shareToken)===-1){list.push(D.shareToken);localStorage.setItem('stepsnap-done-lessons',JSON.stringify(list));}}catch(e){}}btnNext.addEventListener('click',function(){if(idx<D.steps.length-1){idx+=1;renderStep();}else{stopSpeak();markDone();card.hidden=true;navBar.hidden=true;doneCard.hidden=false;pFill.style.width='100%';}});" +
     "if(btnRestart){btnRestart.addEventListener('click',function(){idx=0;renderStep();});}" +
     "if(btnShare){btnShare.addEventListener('click',function(){if(navigator.share){navigator.share({title:D.title,url:D.shareUrl}).catch(function(){});return;}try{navigator.clipboard.writeText(D.shareUrl);}catch(e){}btnShare.querySelector('span').textContent=D.i18n.shared;setTimeout(function(){btnShare.querySelector('span').textContent=D.i18n.share;},1800);});}" +
     "sheetClose.addEventListener('click',closeSheet);" +
@@ -346,6 +361,7 @@ export function renderAiGuide(guide: AiGuideView, langInput?: UiLang): string {
     "</a>" +
     renderTopbar({ lang, path: "/g/" + guide.shareToken, showHowItWorks: true, narrow: true }) +
     '<main class="shell" id="main">' +
+    '<a class="back-link" href="' + escapeHtml(courseContext ? courseContext.courseHref : langHref("/", lang)) + '">' + THEME_ICONS.arrowLeft + "<span>" + escapeHtml(courseContext ? fmt(c.lesson.backToCourse, { name: courseContext.courseName }) : c.lesson.backToCatalog) + "</span></a>" +
     '<section class="hero">' +
     '<div class="badge-row"><span class="guide-pill"><span class="guide-pill-dot" aria-hidden="true"></span>' +
     escapeHtml(g.badge) +
@@ -380,9 +396,12 @@ export function renderAiGuide(guide: AiGuideView, langInput?: UiLang): string {
     escapeHtml(g.doneTitle) +
     "</h2><p>" +
     escapeHtml(g.doneBody) +
-    '</p><button type="button" class="btn-next" id="btn-restart">' +
+    '</p><p class="done-saved">' + escapeHtml(c.lesson.markDoneSaved) + '</p><div class="done-actions">' +
+    (courseContext?.nextLessonHref ? '<a class="btn-next" style="text-decoration:none" href="' + escapeHtml(courseContext.nextLessonHref) + '"><span>' + escapeHtml(c.lesson.nextLesson) + "</span>" + THEME_ICONS.arrowRight + "</a>" : "") +
+    (courseContext ? '<a class="done-secondary" href="' + escapeHtml(courseContext.courseHref) + '">' + escapeHtml(fmt(c.lesson.backToCourse, { name: courseContext.courseName })) + "</a>" : "") +
+    '<button type="button" class="' + (courseContext?.nextLessonHref ? "done-secondary" : "btn-next") + '" id="btn-restart">' +
     escapeHtml(g.restart) +
-    "</button></section>" +
+    "</button></div></section>" +
     '<nav class="nav-bar" id="nav-bar" aria-label="' +
     escapeHtml(g.progressLabel) +
     '"><button type="button" class="btn-back" id="btn-back" disabled>' +

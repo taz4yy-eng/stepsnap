@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { AI_GUIDE_CATEGORIES, AI_GUIDE_DIFFICULTIES, AI_GUIDE_TAP_ZONES } from "../../domain/ai-guide.js";
+import {
+  AI_GUIDE_ASSISTANTS,
+  AI_GUIDE_CATEGORIES,
+  AI_GUIDE_DIFFICULTIES,
+  AI_GUIDE_TAP_ZONES,
+} from "../../domain/ai-guide.js";
 
 const language = z.string().trim().toLowerCase().regex(/^[a-z]{2,3}(-[a-z0-9]{2,8})?$/, "Invalid language code");
 
@@ -39,6 +44,7 @@ export const createAiGuideSchema = z.object({
   difficulty: z.enum(AI_GUIDE_DIFFICULTIES).default("starter"),
   createdBy: z.string().trim().max(120).default("От близък"),
   language: language.default("bg"),
+  assistant: z.enum(AI_GUIDE_ASSISTANTS).optional(),
   samplePrompt: optionalText(2000),
   notes: optionalText(4000),
   personalNote: optionalText(400),

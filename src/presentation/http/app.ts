@@ -11,7 +11,11 @@ import { NotFoundError, UpstreamError } from "../../domain/sop.js";
 import type { Config } from "../../infrastructure/config.js";
 import { renderSopPdf } from "../../infrastructure/pdf/sop-pdf.js";
 import { qrPng, qrSvg } from "../../infrastructure/qr/qr.js";
-import { renderAiGuide } from "../web/ai-guide-viewer.js";
+import { renderAiGuide, type GuideCourseContext } from "../web/ai-guide-viewer.js";
+import { renderChoosePage } from "../web/choose-page.js";
+import { renderCoursePage } from "../web/course-page.js";
+import { renderPhrasesPage } from "../web/phrases-page.js";
+import { langHref } from "../web/theme.js";
 import { resolveUiLang } from "../web/i18n.js";
 import { SITE_CSP, renderLanding, siteLang } from "../web/landing.js";
 import { renderPrivacy, renderTerms } from "../web/legal.js";
@@ -193,6 +197,16 @@ export function createApp(service: SopService, config: Config, guides: AiGuideSe
     res.json({ ok: true });
   });
 
+  api.get("/ai-courses", (req, res) => {
+    const { lang } = parse(aiGuideListQuerySchema, req.query);
+    res.json({ courses: guides.listCourses(lang) });
+  });
+
+  api.get("/ai-phrases", (req, res) => {
+    const { lang } = parse(aiGuideListQuerySchema, req.query);
+    res.json({ groups: guides.listPhrases(lang) });
+  });
+
   app.use("/api/v1", api);
 
   app.get("/favicon.ico", (_req, res) => {
@@ -237,14 +251,53 @@ export function createApp(service: SopService, config: Config, guides: AiGuideSe
       res.status(404).send(renderNotFound(uiLang));
       return;
     }
-    res.send(renderAiGuide(guide, uiLang));
+    let courseContext: GuideCourseContext | undefined;
+    if (guide.isBuiltIn && guide.assistant !== "general") {
+      const course = guides.getCourse(guide.assistant, uiLang);
+      if (course) {
+        const idx = course.lessons.findIndex((l) => l.shareToken === guide.shareToken);
+        const next = idx >= 0 && idx + 1 < course.lessons.length ? course.lessons[idx + 1] : undefined;
+        courseContext = {
+          courseName: course.name,
+          courseHref: langHref("/learn/" + course.assistant, uiLang),
+          ...(next ? { nextLessonHref: langHref("/g/" + next.shareToken, uiLang) } : {}),
+        };
+      }
+    }
+    res.send(renderAiGuide(guide, uiLang, courseContext));
   });
 
   app.get("/", (req, res) => {
     const lang = siteLang(req.query.lang);
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     res.setHeader("Content-Security-Policy", SITE_CSP);
-    res.send(renderLanding(service.list({}), lang, config.supportEmail, guides.list(lang)));
+    res.send(renderLanding(service.list({}), lang, config.supportEmail, guides.list(lang), guides.listCourses(lang)));
+  });
+
+  app.get("/learn/:assistant", (req, res) => {
+    const lang = siteLang(req.query.lang);
+    const course = guides.getCourse(String(req.params.assistant), lang);
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.setHeader("Content-Security-Policy", SITE_CSP);
+    if (!course) {
+      res.status(404).send(renderNotFound(lang));
+      return;
+    }
+    res.send(renderCoursePage(course, lang));
+  });
+
+  app.get("/choose", (req, res) => {
+    const lang = siteLang(req.query.lang);
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.setHeader("Content-Security-Policy", SITE_CSP);
+    res.send(renderChoosePage(guides.listCourses(lang), lang));
+  });
+
+  app.get("/phrases", (req, res) => {
+    const lang = siteLang(req.query.lang);
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.setHeader("Content-Security-Policy", SITE_CSP);
+    res.send(renderPhrasesPage(guides.listPhrases(lang), lang));
   });
 
   app.get("/privacy", (req, res) => {
